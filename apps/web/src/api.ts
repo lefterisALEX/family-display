@@ -4,6 +4,7 @@ import type {
   HaEntityRef,
   HaState,
   Source,
+  Task,
   WeatherConfig,
   WeatherResponse,
 } from './types';
@@ -119,4 +120,64 @@ export const api = {
       headers: jsonHeaders(),
       body: JSON.stringify({ domain, service, entityId }),
     }).then((r) => json<unknown>(r)),
+
+  getTasks: (includeCompleted = false) => {
+    const params = new URLSearchParams({ includeCompleted: includeCompleted ? '1' : '0' });
+    return fetch(`${BASE}/tasks?${params.toString()}`).then((r) => json<Task[]>(r));
+  },
+
+  createTask: (body: {
+    title: string;
+    notes?: string | null;
+    dueDate?: string | null;
+    remindAt?: string | null;
+    externalRef?: string | null;
+  }) =>
+    fetch(`${BASE}/tasks`, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify(body),
+    }).then((r) => json<Task>(r)),
+
+  updateTask: (
+    id: string,
+    body: Partial<{
+      title: string;
+      notes: string | null;
+      dueDate: string | null;
+      remindAt: string | null;
+      externalRef: string | null;
+    }>,
+  ) =>
+    fetch(`${BASE}/tasks/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: jsonHeaders(),
+      body: JSON.stringify(body),
+    }).then((r) => json<Task>(r)),
+
+  completeTask: (id: string, completed: boolean) =>
+    fetch(`${BASE}/tasks/${encodeURIComponent(id)}/complete`, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify({ completed }),
+    }).then((r) => json<Task>(r)),
+
+  deleteTask: (id: string) =>
+    fetch(`${BASE}/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) =>
+      json<{ ok: boolean }>(r),
+    ),
+
+  importTask: (body: {
+    externalRef: string;
+    title?: string;
+    notes?: string;
+    dueDate?: string;
+    remindAt?: string;
+    completed?: boolean;
+  }) =>
+    fetch(`${BASE}/tasks/import`, {
+      method: 'POST',
+      headers: jsonHeaders(),
+      body: JSON.stringify(body),
+    }).then((r) => json<Task>(r)),
 };

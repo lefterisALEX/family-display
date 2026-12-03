@@ -79,3 +79,14 @@ export interface HaState {
   unit?: string;
   name: string;
 }
+
+export interface Task {
+  id: string;
+  title: string;
+  notes: string | null;
+  dueDate: string | null;
+  remindAt: string | null;
+  externalRef: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}

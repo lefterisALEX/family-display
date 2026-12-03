@@ -11,6 +11,7 @@ interface HeaderProps {
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;
+  onAddTask: () => void;
   onSync: () => void;
   syncing: boolean;
   onSettings: () => void;
@@ -101,6 +102,15 @@ export function Header(props: HeaderProps) {
               Agenda
             </button>
           </div>
+        )}
+
+        {props.tab === 'calendar' && (
+          <button
+            onClick={props.onAddTask}
+            className="rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-400 hover:bg-emerald-500/20"
+          >
+            + Task
+          </button>
         )}
 
         <button

@@ -25,6 +25,8 @@ import type {
   EventRow,
   Source,
   SourceRow,
+  Task,
+  TaskRow,
 } from './types.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -83,6 +85,19 @@ function mapEvent(row: EventRow): CalendarEvent {
     status: row.status,
     organizer: row.organizer,
     recurrenceId: row.recurrence_id,
+  };
+}
+
+function mapTask(row: TaskRow): Task {
+  return {
+    id: row.id,
+    title: row.title,
+    notes: row.notes,
+    dueDate: row.due_date,
+    remindAt: row.remind_at,
+    externalRef: row.external_ref,
+    completedAt: row.completed_at,
+    createdAt: row.created_at,
   };
 }
 
@@ -291,6 +306,182 @@ app.delete('/api/sources/:id', async (req) => {
 app.post('/api/sync', async () => {
   const results = await syncAll();
   return { results };
+});
+
+const dateStringSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const isoStringSchema = z.string().refine(
+  (v) => !Number.isNaN(new Date(v).getTime()),
+  { message: 'Invalid date' },
+);
+
+const taskInputSchema = z.object({
+  title: z.string().trim().min(1).max(500),
+  notes: z.string().max(2000).nullable().optional(),
+  dueDate: dateStringSchema.nullable().optional(),
+  remindAt: isoStringSchema.nullable().optional(),
+  externalRef: z.string().max(500).nullable().optional(),
+});
+
+app.get('/api/tasks', async (req) => {
+  const q = z.object({
+    includeCompleted: z.enum(['0', '1']).optional(),
+  }).parse(req.query);
+
+  const sql = q.includeCompleted === '1'
+    ? 'SELECT * FROM tasks ORDER BY (due_date IS NULL), due_date ASC, created_at ASC'
+    : 'SELECT * FROM tasks WHERE completed_at IS NULL ORDER BY (due_date IS NULL), due_date ASC, created_at ASC';
+
+  const rows = db.prepare(sql).all() as TaskRow[];
+  return rows.map(mapTask);
+});
+
+app.post('/api/tasks', async (req) => {
+  const body = taskInputSchema.parse(req.body);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  db.prepare(`
+    INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, completed_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+  `).run(
+    id,
+    body.title,
+    body.notes ?? null,
+    body.dueDate ?? null,
+    body.remindAt ?? null,
+    body.externalRef ?? null,
+    now,
+  );
+
+  const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow;
+  return mapTask(row);
+});
+
+app.patch('/api/tasks/:id', async (req) => {
+  const { id } = req.params as { id: string };
+  const body = taskInputSchema.partial().parse(req.body);
+
+  const current = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow | undefined;
+  if (!current) throw new Error('Task not found');
+
+  const updates: string[] = [];
+  const params: any[] = [];
+
+  if (body.title !== undefined) {
+    updates.push('title = ?');
+    params.push(body.title);
+  }
+  if (body.notes !== undefined) {
+    updates.push('notes = ?');
+    params.push(body.notes ?? null);
+  }
+  if (body.dueDate !== undefined) {
+    updates.push('due_date = ?');
+    params.push(body.dueDate ?? null);
+  }
+  if (body.remindAt !== undefined) {
+    updates.push('remind_at = ?');
+    params.push(body.remindAt ?? null);
+  }
+  if (body.externalRef !== undefined) {
+    updates.push('external_ref = ?');
+    params.push(body.externalRef ?? null);
+  }
+
+  if (updates.length > 0) {
+    params.push(id);
+    db.prepare(`UPDATE tasks SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+  }
+
+  const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow;
+  return mapTask(row);
+});
+
+app.post('/api/tasks/:id/complete', async (req) => {
+  const { id } = req.params as { id: string };
+  const body = z.object({ completed: z.boolean() }).parse(req.body);
+  const now = new Date().toISOString();
+
+  const res = db.prepare('UPDATE tasks SET completed_at = ? WHERE id = ?')
+    .run(body.completed ? now : null, id);
+  if (res.changes === 0) throw new Error('Task not found');
+
+  const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow;
+  return mapTask(row);
+});
+
+app.delete('/api/tasks/:id', async (req) => {
+  const { id } = req.params as { id: string };
+  db.prepare('DELETE FROM tasks WHERE id = ?').run(id);
+  return { ok: true };
+});
+
+app.post('/api/tasks/import', async (req) => {
+  const body = z.object({
+    externalRef: z.string().min(1).max(500),
+    title: z.string().trim().min(1).max(500).optional(),
+    notes: z.string().max(2000).optional(),
+    dueDate: dateStringSchema.optional(),
+    remindAt: isoStringSchema.optional(),
+    completed: z.boolean().optional(),
+  }).parse(req.body);
+
+  const now = new Date().toISOString();
+  const existing = db.prepare('SELECT * FROM tasks WHERE external_ref = ?')
+    .get(body.externalRef) as TaskRow | undefined;
+
+  if (existing) {
+    if (body.completed === true) {
+      db.prepare('UPDATE tasks SET completed_at = ? WHERE id = ?').run(now, existing.id);
+    } else {
+      const updates: string[] = [];
+      const params: any[] = [];
+      if (body.title !== undefined) {
+        updates.push('title = ?');
+        params.push(body.title);
+      }
+      if (body.notes !== undefined) {
+        updates.push('notes = ?');
+        params.push(body.notes);
+      }
+      if (body.dueDate !== undefined) {
+        updates.push('due_date = ?');
+        params.push(body.dueDate);
+      }
+      if (body.remindAt !== undefined) {
+        updates.push('remind_at = ?');
+        params.push(body.remindAt);
+      }
+      if (body.completed === false) {
+        updates.push('completed_at = NULL');
+      }
+      if (updates.length > 0) {
+        params.push(existing.id);
+        db.prepare(`UPDATE tasks SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+      }
+    }
+
+    const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(existing.id) as TaskRow;
+    return mapTask(row);
+  }
+
+  const id = crypto.randomUUID();
+  db.prepare(`
+    INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, completed_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    body.title ?? '(Imported task)',
+    body.notes ?? null,
+    body.dueDate ?? null,
+    body.remindAt ?? null,
+    body.externalRef,
+    body.completed ? now : null,
+    now,
+  );
+
+  const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow;
+  return mapTask(row);
 });
 
 app.get('/api/events', async (req) => {
