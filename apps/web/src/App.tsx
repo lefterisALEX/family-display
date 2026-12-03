@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
-import type { CalendarEvent, Source, WeatherConfig } from './types';
+import type { CalendarEvent, Source, Task, WeatherConfig } from './types';
 import { addDays, startOfCurrentWeek, startOfWeek } from './date';
 import { Header } from './components/Header';
 import { WeekView } from './components/WeekView';
@@ -8,6 +8,8 @@ import { AgendaView } from './components/AgendaView';
 import { WeatherView } from './components/WeatherView';
 import { HomeView } from './components/HomeView';
 import { SettingsModal } from './components/SettingsModal';
+import { TaskModal } from './components/TaskModal';
+import { ReminderBanner } from './components/ReminderBanner';
 import { useWakeLock, getWakeLockEnabled, setWakeLockEnabled as persistWakeLock } from './useWakeLock';
 import { getClockFormat, setClockFormat as persistClockFormat } from './components/Clock';
 
@@ -17,8 +19,19 @@ const AUTO_RETURN_MS = 5 * 60 * 1000;
 const AUTO_RETURN_KEY = 'family-display:auto-return';
 const AUTO_RETURN_TODAY_KEY = 'family-display:auto-return-today';
 const FONT_SCALE_KEY = 'family-display:font-scale';
+const REMINDER_DISMISS_KEY = 'family-display:reminder-dismissed';
+const REMINDER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type FontScale = '90' | '100' | '110' | '125' | '150';
+
+function getDismissedReminders(): Set<string> {
+  try {
+    const raw = localStorage.getItem(REMINDER_DISMISS_KEY);
+    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set();
+  }
+}
 
 function getFontScale(): FontScale {
   try {
@@ -66,6 +79,13 @@ export default function App() {
   const [autoReturn, setAutoReturnState] = useState(getAutoReturn);
   const [autoReturnToday, setAutoReturnTodayState] = useState(getAutoReturnToday);
   const [fontScale, setFontScale] = useState(getFontScale);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [taskModal, setTaskModal] = useState<{
+    mode: 'add' | 'edit';
+    task?: Task;
+    presetDate?: string;
+  } | null>(null);
+  const [dismissedReminders, setDismissedReminders] = useState(getDismissedReminders);
 
   useEffect(() => {
     try {
@@ -157,10 +177,16 @@ export default function App() {
     setEvents(next);
   }, [weekStart]);
 
+  const loadTasks = useCallback(async () => {
+    const next = await api.getTasks();
+    setTasks(next);
+  }, []);
+
   useEffect(() => {
     loadSources().catch((err) => setError(String(err)));
     loadSettings().catch(() => {});
-  }, [loadSources, loadSettings]);
+    loadTasks().catch(() => {});
+  }, [loadSources, loadSettings, loadTasks]);
 
   useEffect(() => {
     setLoading(true);
@@ -172,9 +198,10 @@ export default function App() {
   useEffect(() => {
     const id = window.setInterval(() => {
       loadEvents().catch(() => {});
+      loadTasks().catch(() => {});
     }, 60_000);
     return () => window.clearInterval(id);
-  }, [loadEvents]);
+  }, [loadEvents, loadTasks]);
 
   useEffect(() => {
     api
@@ -198,6 +225,88 @@ export default function App() {
     }
   };
 
+  const handleCreateTask = async (input: {
+    title: string;
+    notes: string | null;
+    dueDate: string | null;
+    remindAt: string | null;
+  }) => {
+    try {
+      const task = await api.createTask(input);
+      setTasks((prev) => [...prev, task]);
+      setTaskModal(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const handleUpdateTask = async (input: {
+    title: string;
+    notes: string | null;
+    dueDate: string | null;
+    remindAt: string | null;
+  }) => {
+    if (!taskModal?.task) return;
+    try {
+      const updated = await api.updateTask(taskModal.task.id, input);
+      setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setTaskModal(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const handleToggleTask = async (task: Task) => {
+    const completed = !task.completedAt;
+    try {
+      await api.completeTask(task.id, completed);
+      setTasks((prev) => (completed
+        ? prev.filter((t) => t.id !== task.id)
+        : prev));
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const handleDeleteTask = async (id: string) => {
+    try {
+      await api.deleteTask(id);
+      setTasks((prev) => prev.filter((t) => t.id !== id));
+      setTaskModal(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const handleDismissReminder = (task: Task) => {
+    const key = `${task.id}:${task.remindAt}`;
+    const next = new Set(dismissedReminders);
+    next.add(key);
+    setDismissedReminders(next);
+    try {
+      localStorage.setItem(REMINDER_DISMISS_KEY, JSON.stringify([...next]));
+    } catch {
+      // ignore storage failures
+    }
+  };
+
+  const nextReminder = useMemo(() => {
+    const nowMs = now.getTime();
+    const due = tasks
+      .filter((t) => {
+        if (!t.remindAt || t.completedAt) return false;
+        const rt = new Date(t.remindAt).getTime();
+        if (Number.isNaN(rt)) return false;
+        if (dismissedReminders.has(`${t.id}:${t.remindAt}`)) return false;
+        return rt <= nowMs && nowMs < rt + REMINDER_WINDOW_MS;
+      })
+      .sort(
+        (a, b) =>
+          new Date(a.remindAt!).getTime() - new Date(b.remindAt!).getTime(),
+      );
+    return due[0];
+  }, [tasks, dismissedReminders, now]);
+
   return (
     <div className="flex h-full flex-col">
       <Header
@@ -210,6 +319,7 @@ export default function App() {
         onPrev={() => setWeekStart((d) => addDays(d, -RANGE_DAYS))}
         onNext={() => setWeekStart((d) => addDays(d, RANGE_DAYS))}
         onToday={() => setWeekStart(startOfWeek(new Date(), timeZone))}
+        onAddTask={() => setTaskModal({ mode: 'add' })}
         onSync={handleSync}
         syncing={syncing}
         onSettings={() => setSettingsOpen(true)}
@@ -231,9 +341,24 @@ export default function App() {
             Loading…
           </div>
         ) : view === 'week' ? (
-          <WeekView weekStart={weekStart} events={events} timeZone={timeZone} />
+          <WeekView
+            weekStart={weekStart}
+            events={events}
+            tasks={tasks}
+            timeZone={timeZone}
+            onToggleTask={handleToggleTask}
+            onEditTask={(task) => setTaskModal({ mode: 'edit', task })}
+            onAddTask={(date) => setTaskModal({ mode: 'add', presetDate: date })}
+          />
         ) : (
-          <AgendaView weekStart={weekStart} events={events} timeZone={timeZone} />
+          <AgendaView
+            weekStart={weekStart}
+            events={events}
+            tasks={tasks}
+            timeZone={timeZone}
+            onToggleTask={handleToggleTask}
+            onEditTask={(task) => setTaskModal({ mode: 'edit', task })}
+          />
         )}
       </main>
 
@@ -257,7 +382,27 @@ export default function App() {
           onChanged={async () => {
             await Promise.all([loadSources(), loadSettings()]);
             await loadEvents();
+            await loadTasks();
           }}
+        />
+      )}
+
+      {taskModal && (
+        <TaskModal
+          mode={taskModal.mode}
+          task={taskModal.task}
+          presetDate={taskModal.presetDate}
+          onSave={taskModal.mode === 'edit' ? handleUpdateTask : handleCreateTask}
+          onDelete={taskModal.mode === 'edit' ? () => handleDeleteTask(taskModal.task!.id) : undefined}
+          onClose={() => setTaskModal(null)}
+        />
+      )}
+
+      {nextReminder && (
+        <ReminderBanner
+          task={nextReminder}
+          onComplete={handleToggleTask}
+          onDismiss={handleDismissReminder}
         />
       )}
     </div>

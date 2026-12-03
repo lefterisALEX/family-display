@@ -71,3 +71,25 @@ export interface SyncResult {
   error?: string;
   durationMs: number;
 }
+
+export interface Task {
+  id: string;
+  title: string;
+  notes: string | null;
+  dueDate: string | null;
+  remindAt: string | null;
+  externalRef: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface TaskRow {
+  id: string;
+  title: string;
+  notes: string | null;
+  due_date: string | null;
+  remind_at: string | null;
+  external_ref: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
