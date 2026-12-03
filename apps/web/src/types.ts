@@ -90,3 +90,17 @@ export interface Task {
   completedAt: string | null;
   createdAt: string;
 }
+
+export interface TodoistConfig {
+  enabled: boolean;
+  hasToken: boolean;
+  projectId: string | null;
+  projectName: string | null;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+}
+
+export interface TodoistProject {
+  id: string;
+  name: string;
+}

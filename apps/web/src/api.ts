@@ -5,6 +5,8 @@ import type {
   HaState,
   Source,
   Task,
+  TodoistConfig,
+  TodoistProject,
   WeatherConfig,
   WeatherResponse,
 } from './types';
@@ -180,4 +182,27 @@ export const api = {
       headers: jsonHeaders(),
       body: JSON.stringify(body),
     }).then((r) => json<Task>(r)),
+
+  getTodoistConfig: () =>
+    fetch(`${BASE}/todoist/config`).then((r) => json<TodoistConfig>(r)),
+
+  updateTodoistConfig: (body: {
+    enabled?: boolean;
+    token?: string;
+    projectId?: string | null;
+    projectName?: string | null;
+  }) =>
+    fetch(`${BASE}/todoist/config`, {
+      method: 'PUT',
+      headers: jsonHeaders(),
+      body: JSON.stringify(body),
+    }).then((r) => json<TodoistConfig>(r)),
+
+  getTodoistProjects: () =>
+    fetch(`${BASE}/todoist/projects`).then((r) => json<TodoistProject[]>(r)),
+
+  syncTodoist: () =>
+    fetch(`${BASE}/todoist/sync`, { method: 'POST' }).then((r) =>
+      json<{ ok: boolean; skipped: boolean; count: number; error?: string }>(r),
+    ),
 };

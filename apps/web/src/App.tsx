@@ -217,7 +217,7 @@ export default function App() {
     setError(null);
     try {
       await api.sync();
-      await Promise.all([loadEvents(), loadSources()]);
+      await Promise.all([loadEvents(), loadSources(), loadTasks()]);
     } catch (err) {
       setError(String(err));
     } finally {
