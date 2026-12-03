@@ -20,6 +20,15 @@ import {
   getHaStates,
   callHaService,
 } from './ha.js';
+import {
+  getTodoistConfig,
+  saveTodoistConfig,
+  listTodoistProjects,
+  syncTodoist,
+  closeTodoistTask,
+  reopenTodoistTask,
+  isTodoistTask,
+} from './todoist.js';
 import type {
   CalendarEvent,
   EventRow,
@@ -304,9 +313,25 @@ app.delete('/api/sources/:id', async (req) => {
 });
 
 app.post('/api/sync', async () => {
-  const results = await syncAll();
-  return { results };
+  const [icsResults, todoistResult] = await Promise.all([syncAll(), syncTodoist()]);
+  return { results: icsResults, todoist: todoistResult };
 });
+
+app.get('/api/todoist/config', async () => getTodoistConfig());
+
+app.put('/api/todoist/config', async (req) => {
+  const body = z.object({
+    enabled: z.boolean().optional(),
+    token: z.string().trim().max(200).optional(),
+    projectId: z.string().max(100).nullable().optional(),
+    projectName: z.string().max(200).nullable().optional(),
+  }).parse(req.body);
+  return saveTodoistConfig(body);
+});
+
+app.get('/api/todoist/projects', async () => listTodoistProjects());
+
+app.post('/api/todoist/sync', async () => syncTodoist());
 
 const dateStringSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const isoStringSchema = z.string().refine(
@@ -402,9 +427,18 @@ app.post('/api/tasks/:id/complete', async (req) => {
   const body = z.object({ completed: z.boolean() }).parse(req.body);
   const now = new Date().toISOString();
 
+  const current = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow | undefined;
+  if (!current) throw new Error('Task not found');
+
   const res = db.prepare('UPDATE tasks SET completed_at = ? WHERE id = ?')
     .run(body.completed ? now : null, id);
   if (res.changes === 0) throw new Error('Task not found');
+
+  const todoistId = isTodoistTask({ externalRef: current.external_ref });
+  if (todoistId) {
+    const push = body.completed ? closeTodoistTask(todoistId) : reopenTodoistTask(todoistId);
+    push.catch((err) => app.log.error({ err }, 'todoist sync failed'));
+  }
 
   const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow;
   return mapTask(row);
@@ -534,8 +568,10 @@ const host = process.env.HOST ?? '0.0.0.0';
 await app.listen({ port, host });
 
 const syncInterval = Number(process.env.SYNC_INTERVAL_MS ?? 15 * 60 * 1000);
-setInterval(() => {
+const backgroundSync = () => {
   syncAll().catch((err) => app.log.error({ err }, 'background sync failed'));
-}, syncInterval).unref();
+  syncTodoist().catch((err) => app.log.error({ err }, 'background todoist sync failed'));
+};
+setInterval(backgroundSync, syncInterval).unref();
 
-syncAll().catch((err) => app.log.error({ err }, 'initial sync failed'));
+backgroundSync();

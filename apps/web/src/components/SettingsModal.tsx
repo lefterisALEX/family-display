@@ -1,5 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { Source, WeatherConfig, HaEntityConfig, HaEntityRef } from '../types';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  Source,
+  WeatherConfig,
+  HaEntityConfig,
+  HaEntityRef,
+  TodoistConfig,
+  TodoistProject,
+} from '../types';
 import type { ClockFormat } from './Clock';
 import type { FontScale } from '../App';
 import { api } from '../api';
@@ -713,6 +720,175 @@ function HaSettings() {
   );
 }
 
+function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
+  const [enabled, setEnabled] = useState(false);
+  const [token, setToken] = useState('');
+  const [hasToken, setHasToken] = useState(false);
+  const [projectId, setProjectId] = useState('');
+  const [projects, setProjects] = useState<TodoistProject[]>([]);
+  const [config, setConfig] = useState<TodoistConfig | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    const c = await api.getTodoistConfig();
+    setConfig(c);
+    setEnabled(c.enabled);
+    setHasToken(c.hasToken);
+    setProjectId(c.projectId ?? '');
+  }, []);
+
+  useEffect(() => {
+    refresh().catch(() => {});
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!hasToken) {
+      setProjects([]);
+      return;
+    }
+    api
+      .getTodoistProjects()
+      .then(setProjects)
+      .catch(() => setProjects([]));
+  }, [hasToken]);
+
+  async function toggle(next: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.updateTodoistConfig({ enabled: next });
+      setEnabled(next);
+      await refresh();
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    setBusy(true);
+    setSaved(false);
+    setError(null);
+    try {
+      const selected = projects.find((p) => p.id === projectId) ?? null;
+      await api.updateTodoistConfig({
+        token: token || undefined,
+        projectId: projectId || null,
+        projectName: selected?.name ?? null,
+      });
+      setHasToken(true);
+      setToken('');
+      setSaved(true);
+      window.setTimeout(() => setSaved(false), 2000);
+      await refresh();
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function syncNow() {
+    setSyncing(true);
+    setError(null);
+    try {
+      const result = await api.syncTodoist();
+      if (result.error) throw new Error(result.error);
+      await refresh();
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  return (
+    <div className="mt-6 border-t border-slate-800 pt-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-slate-200">Todoist</h3>
+        <button
+          onClick={() => toggle(!enabled)}
+          disabled={busy}
+          className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+            enabled
+              ? 'bg-emerald-500/10 text-emerald-400'
+              : 'bg-slate-800 text-slate-400'
+          }`}
+        >
+          {enabled ? 'Enabled' : 'Disabled'}
+        </button>
+      </div>
+
+      <input
+        value={token}
+        onChange={(e) => setToken(e.target.value)}
+        placeholder={hasToken ? 'API token (leave blank to keep current)' : 'Todoist API token'}
+        type="password"
+        className="mt-3 w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500"
+      />
+
+      <select
+        value={projectId}
+        onChange={(e) => setProjectId(e.target.value)}
+        disabled={!hasToken}
+        className="mt-2 w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500 disabled:opacity-50"
+      >
+        <option value="">All projects</option>
+        {projects.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+
+      <div className="mt-2 flex items-center gap-2">
+        <button
+          onClick={save}
+          disabled={busy || !hasToken}
+          className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+        >
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+        <button
+          onClick={syncNow}
+          disabled={syncing || !enabled}
+          className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+        >
+          {syncing ? 'Syncing…' : 'Sync now'}
+        </button>
+        {saved && <span className="text-xs text-emerald-400">Saved</span>}
+      </div>
+
+      {error && <div className="mt-2 text-xs text-red-400">{error}</div>}
+
+      {config && (
+        <div className="mt-2 text-[11px] text-slate-500">
+          {config.lastSyncedAt
+            ? `Last synced ${new Date(config.lastSyncedAt).toLocaleString()}`
+            : 'Not synced yet'}
+          {config.lastError && (
+            <span className="ml-2 text-red-400">Error: {config.lastError}</span>
+          )}
+        </div>
+      )}
+
+      <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+        Tasks from your Todoist project (or all projects) appear on the display
+        with their due date. Completing a task on the display also completes it
+        in Todoist, and vice-versa. Create a token at Todoist → Settings →
+        Integrations → API token. The token stays on the server.
+      </p>
+    </div>
+  );
+}
+
 function FontScaleSettings({
   scale,
   onChange,
@@ -907,6 +1083,7 @@ export function SettingsModal({
           onChange={onAutoReturnTodayChange}
         />
         <HaSettings />
+        <TodoistSettings onChanged={onChanged} />
         <WeatherSettings weather={weather} onChanged={onChanged} />
         <WakeLockSettings
           enabled={wakeLockEnabled}
