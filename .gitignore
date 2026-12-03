@@ -7,6 +7,9 @@ data/
 .env
 .DS_Store
 
+# Linked git worktrees
+.worktree/
+
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db
