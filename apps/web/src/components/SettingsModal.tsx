@@ -471,6 +471,37 @@ function WakeLockSettings({
   );
 }
 
+function ToggleSwitch({
+  enabled,
+  onChange,
+  disabled,
+  label,
+}: {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  return (
+    <button
+      onClick={() => onChange(!enabled)}
+      disabled={disabled}
+      className={`relative h-6 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+        enabled ? 'bg-sky-500' : 'bg-slate-700'
+      }`}
+      role="switch"
+      aria-checked={enabled}
+      aria-label={label}
+    >
+      <span
+        className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+          enabled ? 'translate-x-6' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
+}
+
 function ToggleRow({
   title,
   description,
@@ -483,27 +514,17 @@ function ToggleRow({
   onChange: (enabled: boolean) => void;
 }) {
   return (
-    <div className="mt-6 border-t border-slate-800 pt-4">
+    <div className="mt-6 border-t border-slate-800 pt-4 first:mt-0 first:border-t-0 first:pt-0">
       <div className="flex items-center justify-between gap-4">
         <div>
           <h3 className="text-sm font-semibold text-slate-200">{title}</h3>
           <p className="mt-0.5 text-[11px] text-slate-500">{description}</p>
         </div>
-        <button
-          onClick={() => onChange(!enabled)}
-          className={`relative h-6 w-12 shrink-0 rounded-full transition-colors ${
-            enabled ? 'bg-sky-500' : 'bg-slate-700'
-          }`}
-          role="switch"
-          aria-checked={enabled}
-          aria-label={`Toggle ${title}`}
-        >
-          <span
-            className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-              enabled ? 'translate-x-6' : 'translate-x-0'
-            }`}
-          />
-        </button>
+        <ToggleSwitch
+          enabled={enabled}
+          onChange={onChange}
+          label={`Toggle ${title}`}
+        />
       </div>
     </div>
   );
@@ -813,17 +834,17 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
     <div className="mt-6 border-t border-slate-800 pt-4">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-slate-200">Todoist</h3>
-        <button
-          onClick={() => toggle(!enabled)}
-          disabled={busy}
-          className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-            enabled
-              ? 'bg-emerald-500/10 text-emerald-400'
-              : 'bg-slate-800 text-slate-400'
-          }`}
-        >
-          {enabled ? 'Enabled' : 'Disabled'}
-        </button>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-slate-400">
+            {enabled ? 'Enabled' : 'Disabled'}
+          </span>
+          <ToggleSwitch
+            enabled={enabled}
+            onChange={toggle}
+            disabled={busy}
+            label="Toggle Todoist"
+          />
+        </div>
       </div>
 
       <input
@@ -976,10 +997,19 @@ export function SettingsModal({
   onClose,
   onChanged,
 }: SettingsModalProps) {
+  const [tab, setTab] = useState<'calendars' | 'integrations' | 'display'>(
+    'calendars',
+  );
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const categories: { id: 'calendars' | 'integrations' | 'display'; label: string }[] = [
+    { id: 'calendars', label: 'Calendars' },
+    { id: 'integrations', label: 'Integrations' },
+    { id: 'display', label: 'Display' },
+  ];
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -1004,92 +1034,126 @@ export function SettingsModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl sm:p-6"
+        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl sm:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Calendars</h2>
+        <aside className="flex shrink-0 flex-row gap-1 border-b border-slate-800 p-3 sm:w-44 sm:flex-col sm:border-r sm:border-b-0 sm:p-4">
+          <h2 className="hidden px-2 pb-2 text-lg font-semibold sm:block">
+            Settings
+          </h2>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setTab(c.id)}
+              className={`rounded-lg px-3 py-1.5 text-left text-sm font-medium ${
+                tab === c.id
+                  ? 'bg-slate-700 text-slate-100'
+                  : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </aside>
+
+        <div className="relative min-w-0 flex-1 overflow-y-auto p-5 sm:p-6">
+          <div className="mb-4 flex items-center justify-between sm:hidden">
+            <h2 className="text-lg font-semibold">Settings</h2>
+          </div>
           <button
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+            className="absolute top-3 right-3 rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
             aria-label="Close settings"
           >
             ✕
           </button>
-        </div>
 
-        <div className="space-y-2">
-          {sources.map((source) => (
-            <SourceRow key={source.id} source={source} onChanged={onChanged} />
-          ))}
-          {sources.length === 0 && (
-            <div className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-sm text-slate-500">
-              No calendars yet.
+          {tab === 'calendars' && (
+            <div className="[&>div:first-child]:mt-0 [&>div:first-child]:border-t-0 [&>div:first-child]:pt-0">
+              <div className="space-y-2">
+                {sources.map((source) => (
+                  <SourceRow key={source.id} source={source} onChanged={onChanged} />
+                ))}
+                {sources.length === 0 && (
+                  <div className="rounded-xl border border-dashed border-slate-800 p-4 text-center text-sm text-slate-500">
+                    No calendars yet.
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-6 border-t border-slate-800 pt-4">
+                <h3 className="mb-2 text-sm font-semibold text-slate-200">Add calendar</h3>
+                <form onSubmit={add} className="space-y-2">
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Name (e.g. School)"
+                    required
+                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500"
+                  />
+                  <input
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+                    required
+                    type="url"
+                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+                  >
+                    {busy ? 'Adding & syncing…' : 'Add calendar'}
+                  </button>
+                  {error && <div className="text-xs text-red-400">{error}</div>}
+                </form>
+
+                <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+                  Use a secret iCal URL. Google Calendar: Settings → your calendar →
+                  “Secret address in iCal format”. Outlook: Calendar settings → Shared
+                  calendars → Publish → ICS. Apple: Share calendar → Public calendar.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {tab === 'integrations' && (
+            <div className="[&>div:first-child]:mt-0 [&>div:first-child]:border-t-0 [&>div:first-child]:pt-0">
+              <HaSettings />
+              <TodoistSettings onChanged={onChanged} />
+              <WeatherSettings weather={weather} onChanged={onChanged} />
+            </div>
+          )}
+
+          {tab === 'display' && (
+            <div className="[&>div:first-child]:mt-0 [&>div:first-child]:border-t-0 [&>div:first-child]:pt-0">
+              <TimezonePicker timeZone={timeZone} onChanged={onChanged} />
+              <ClockFormatSettings
+                format={clockFormat}
+                onChange={onClockFormatChange}
+              />
+              <FontScaleSettings scale={fontScale} onChange={onFontScaleChange} />
+              <ToggleRow
+                title="Auto-return to calendar"
+                description="Switches back from the Weather tab to Calendar after 5 minutes."
+                enabled={autoReturn}
+                onChange={onAutoReturnChange}
+              />
+              <ToggleRow
+                title="Auto-return to current week"
+                description="Returns to this week after 5 minutes if you browsed other weeks."
+                enabled={autoReturnToday}
+                onChange={onAutoReturnTodayChange}
+              />
+              <WakeLockSettings
+                enabled={wakeLockEnabled}
+                state={wakeLockState}
+                onChange={onWakeLockChange}
+              />
             </div>
           )}
         </div>
-
-        <div className="mt-6 border-t border-slate-800 pt-4">
-          <h3 className="mb-2 text-sm font-semibold text-slate-200">Add calendar</h3>
-          <form onSubmit={add} className="space-y-2">
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Name (e.g. School)"
-              required
-              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500"
-            />
-            <input
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
-              required
-              type="url"
-              className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500"
-            />
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-            >
-              {busy ? 'Adding & syncing…' : 'Add calendar'}
-            </button>
-            {error && <div className="text-xs text-red-400">{error}</div>}
-          </form>
-
-          <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-            Use a secret iCal URL. Google Calendar: Settings → your calendar →
-            “Secret address in iCal format”. Outlook: Calendar settings → Shared
-            calendars → Publish → ICS. Apple: Share calendar → Public calendar.
-          </p>
-        </div>
-
-        <TimezonePicker timeZone={timeZone} onChanged={onChanged} />
-        <ClockFormatSettings
-          format={clockFormat}
-          onChange={onClockFormatChange}
-        />
-        <FontScaleSettings scale={fontScale} onChange={onFontScaleChange} />
-        <ToggleRow
-          title="Auto-return to calendar"
-          description="Switches back from the Weather tab to Calendar after 5 minutes."
-          enabled={autoReturn}
-          onChange={onAutoReturnChange}
-        />
-        <ToggleRow
-          title="Auto-return to current week"
-          description="Returns to this week after 5 minutes if you browsed other weeks."
-          enabled={autoReturnToday}
-          onChange={onAutoReturnTodayChange}
-        />
-        <HaSettings />
-        <TodoistSettings onChanged={onChanged} />
-        <WeatherSettings weather={weather} onChanged={onChanged} />
-        <WakeLockSettings
-          enabled={wakeLockEnabled}
-          state={wakeLockState}
-          onChange={onWakeLockChange}
-        />
       </div>
     </div>
   );
