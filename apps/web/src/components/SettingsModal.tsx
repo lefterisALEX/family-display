@@ -851,7 +851,7 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
       <div className="mt-2 flex items-center gap-2">
         <button
           onClick={save}
-          disabled={busy || !hasToken}
+          disabled={busy || (!hasToken && !token.trim())}
           className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
         >
           {busy ? 'Saving…' : 'Save'}
