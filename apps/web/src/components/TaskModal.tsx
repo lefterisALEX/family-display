@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Task } from '../types';
+import { PRIORITY_OPTIONS, priorityStyle } from '../priority';
 
 interface TaskModalProps {
   mode: 'add' | 'edit';
@@ -10,6 +11,7 @@ interface TaskModalProps {
     notes: string | null;
     dueDate: string | null;
     remindAt: string | null;
+    priority: number;
   }) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -30,6 +32,7 @@ export function TaskModal({ mode, task, presetDate, onSave, onDelete, onClose }:
   const [notes, setNotes] = useState(task?.notes ?? '');
   const [dueDate, setDueDate] = useState(task?.dueDate ?? presetDate ?? '');
   const [remindAt, setRemindAt] = useState(isoToLocalInput(task?.remindAt ?? null));
+  const [priority, setPriority] = useState(task?.priority ?? 4);
 
   const save = () => {
     const t = title.trim();
@@ -40,6 +43,7 @@ export function TaskModal({ mode, task, presetDate, onSave, onDelete, onClose }:
       notes: notes.trim() || null,
       dueDate: dueDate || null,
       remindAt: remind,
+      priority,
     });
   };
 
@@ -93,6 +97,37 @@ export function TaskModal({ mode, task, presetDate, onSave, onDelete, onClose }:
               onChange={(e) => setRemindAt(e.target.value)}
               className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500"
             />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-slate-400">
+              Priority <span className="text-slate-600">(controls notifications)</span>
+            </label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {PRIORITY_OPTIONS.map((option) => {
+                const style = priorityStyle(option.value);
+                const active = priority === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setPriority(option.value)}
+                    className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs transition-colors ${
+                      active
+                        ? 'border-sky-500 bg-slate-800 text-slate-100'
+                        : 'border-slate-700 bg-slate-800/50 text-slate-400 hover:bg-slate-800'
+                    }`}
+                    title={option.description}
+                  >
+                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${style.accent}`} />
+                    <span className="truncate">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500">
+              {PRIORITY_OPTIONS.find((o) => o.value === priority)?.description}
+            </p>
           </div>
 
           <div>

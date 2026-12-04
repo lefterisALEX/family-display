@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import type { CalendarEvent, Source, Task, WeatherConfig } from './types';
 import { addDays, startOfCurrentWeek, startOfWeek } from './date';
+import { priorityShowsPopup } from './priority';
 import { Header } from './components/Header';
 import { WeekView } from './components/WeekView';
 import { AgendaView } from './components/AgendaView';
@@ -230,6 +231,7 @@ export default function App() {
     notes: string | null;
     dueDate: string | null;
     remindAt: string | null;
+    priority: number;
   }) => {
     try {
       const task = await api.createTask(input);
@@ -245,6 +247,7 @@ export default function App() {
     notes: string | null;
     dueDate: string | null;
     remindAt: string | null;
+    priority: number;
   }) => {
     if (!taskModal?.task) return;
     try {
@@ -295,6 +298,7 @@ export default function App() {
     const due = tasks
       .filter((t) => {
         if (!t.remindAt || t.completedAt) return false;
+        if (!priorityShowsPopup(t.priority)) return false;
         const rt = new Date(t.remindAt).getTime();
         if (Number.isNaN(rt)) return false;
         if (dismissedReminders.has(`${t.id}:${t.remindAt}`)) return false;

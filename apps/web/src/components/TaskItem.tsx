@@ -1,4 +1,5 @@
 import type { Task } from '../types';
+import { priorityStyle } from '../priority';
 
 interface TaskItemProps {
   task: Task;
@@ -8,8 +9,17 @@ interface TaskItemProps {
 }
 
 export function TaskItem({ task, onToggle, onEdit, compact }: TaskItemProps) {
+  const priority = priorityStyle(task.priority);
   return (
-    <div className="group flex items-center gap-1.5 rounded-md bg-slate-800/60 px-1.5 py-1">
+    <div
+      className={`group flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors ${
+        task.completedAt ? 'bg-slate-800/40' : priority.row
+      }`}
+    >
+      <span
+        className={`h-3.5 w-1 shrink-0 rounded-full ${priority.accent}`}
+        aria-hidden="true"
+      />
       <button
         onClick={() => onToggle(task)}
         className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[9px] leading-none transition-colors ${
@@ -24,7 +34,7 @@ export function TaskItem({ task, onToggle, onEdit, compact }: TaskItemProps) {
       <button
         onClick={() => onEdit(task)}
         className={`min-w-0 flex-1 truncate text-left text-xs ${
-          task.completedAt ? 'text-slate-500 line-through' : 'text-slate-200'
+          task.completedAt ? 'text-slate-500 line-through' : 'text-slate-100'
         }`}
         title={task.title}
       >

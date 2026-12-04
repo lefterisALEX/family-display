@@ -23,6 +23,7 @@ interface TodoistTask {
   id: string;
   content: string;
   description: string;
+  priority: number;
   due: {
     date: string;
     timezone?: string | null;
@@ -163,6 +164,13 @@ function todoistExternalRef(id: string): string {
   return `${EXTERNAL_PREFIX}${id}`;
 }
 
+// Todoist API priority: 1 = normal (default), 4 = urgent.
+// We store the opposite, UI-style priority: 1 = highest, 4 = default.
+function mapPriority(apiPriority: number): number {
+  if (apiPriority >= 1 && apiPriority <= 4) return 5 - apiPriority;
+  return 4;
+}
+
 export async function syncTodoist(): Promise<TodoistSyncResult> {
   const config = getTodoistConfig();
   if (!config.enabled || !config.hasToken) {
@@ -198,13 +206,14 @@ export async function syncTodoist(): Promise<TodoistSyncResult> {
 
     // Upsert active Todoist tasks into the local task list.
     const upsert = db.prepare(`
-      INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, completed_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+      INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, priority, completed_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
       ON CONFLICT(external_ref) DO UPDATE SET
         title = excluded.title,
         notes = excluded.notes,
         due_date = excluded.due_date,
         remind_at = excluded.remind_at,
+        priority = excluded.priority,
         completed_at = excluded.completed_at
     `);
 
@@ -214,6 +223,7 @@ export async function syncTodoist(): Promise<TodoistSyncResult> {
       dueDate: string | null;
       remindAt: string | null;
       externalRef: string;
+      priority: number;
       createdAt: string;
     }[]) => {
       for (const t of items) {
@@ -224,6 +234,7 @@ export async function syncTodoist(): Promise<TodoistSyncResult> {
           t.dueDate,
           t.remindAt,
           t.externalRef,
+          t.priority,
           t.createdAt,
         );
       }
@@ -238,6 +249,7 @@ export async function syncTodoist(): Promise<TodoistSyncResult> {
           dueDate,
           remindAt,
           externalRef: todoistExternalRef(t.id),
+          priority: mapPriority(t.priority),
           createdAt: now,
         };
       }),

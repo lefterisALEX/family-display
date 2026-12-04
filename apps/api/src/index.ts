@@ -19,7 +19,10 @@ import {
   listHaEntities,
   getHaStates,
   callHaService,
+  saveHaTtsConfig,
+  speakTts,
 } from './ha.js';
+import { announceDueReminders } from './reminders.js';
 import {
   getTodoistConfig,
   saveTodoistConfig,
@@ -105,6 +108,7 @@ function mapTask(row: TaskRow): Task {
     dueDate: row.due_date,
     remindAt: row.remind_at,
     externalRef: row.external_ref,
+    priority: row.priority,
     completedAt: row.completed_at,
     createdAt: row.created_at,
   };
@@ -169,8 +173,8 @@ const haEntityRefSchema = z.object({
 });
 
 app.get('/api/ha/config', async () => {
-  const { url, configured, entities } = getHaConfig();
-  return { url, configured, entities, hasToken: configured };
+  const { url, configured, entities, tts } = getHaConfig();
+  return { url, configured, entities, hasToken: configured, tts };
 });
 
 app.put('/api/ha/config', async (req) => {
@@ -181,6 +185,11 @@ app.put('/api/ha/config', async (req) => {
       temperatures: z.array(haEntityRefSchema).optional(),
       lights: z.array(haEntityRefSchema).optional(),
       scenes: z.array(haEntityRefSchema).optional(),
+      mediaPlayers: z.array(haEntityRefSchema).optional(),
+    }).optional(),
+    tts: z.object({
+      enabled: z.boolean().optional(),
+      voice: z.string().trim().max(200).nullable().optional(),
     }).optional(),
   }).parse(req.body);
 
@@ -192,15 +201,23 @@ app.put('/api/ha/config', async (req) => {
           temperatures: body.entities.temperatures ?? [],
           lights: body.entities.lights ?? [],
           scenes: body.entities.scenes ?? [],
+          mediaPlayers: body.entities.mediaPlayers ?? [],
         }
       : undefined,
   });
+
+  if (body.tts) {
+    saveHaTtsConfig(body.tts);
+  }
+
+  const { tts } = getHaConfig();
 
   return {
     url: result.url,
     configured: result.configured,
     entities: result.entities,
     hasToken: result.configured,
+    tts,
   };
 });
 
@@ -218,6 +235,14 @@ app.get('/api/ha/entities', async (req) => {
 });
 
 app.get('/api/ha/states', async () => getHaStates());
+
+app.post('/api/ha/tts/test', async () => {
+  const { entities } = getHaConfig();
+  await speakTts('This is a test reminder from the family display.', entities.mediaPlayers.map((e) => e.id));
+  return { ok: true };
+});
+
+app.post('/api/reminders/announce', async () => announceDueReminders());
 
 app.post('/api/ha/call', async (req) => {
   const body = z.object({
@@ -314,7 +339,8 @@ app.delete('/api/sources/:id', async (req) => {
 
 app.post('/api/sync', async () => {
   const [icsResults, todoistResult] = await Promise.all([syncAll(), syncTodoist()]);
-  return { results: icsResults, todoist: todoistResult };
+  const reminders = await announceDueReminders().catch(() => undefined);
+  return { results: icsResults, todoist: todoistResult, reminders };
 });
 
 app.get('/api/todoist/config', async () => getTodoistConfig());
@@ -339,12 +365,15 @@ const isoStringSchema = z.string().refine(
   { message: 'Invalid date' },
 );
 
+const prioritySchema = z.number().int().min(1).max(4);
+
 const taskInputSchema = z.object({
   title: z.string().trim().min(1).max(500),
   notes: z.string().max(2000).nullable().optional(),
   dueDate: dateStringSchema.nullable().optional(),
   remindAt: isoStringSchema.nullable().optional(),
   externalRef: z.string().max(500).nullable().optional(),
+  priority: prioritySchema.optional(),
 });
 
 app.get('/api/tasks', async (req) => {
@@ -366,8 +395,8 @@ app.post('/api/tasks', async (req) => {
   const now = new Date().toISOString();
 
   db.prepare(`
-    INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, completed_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+    INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, priority, completed_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
   `).run(
     id,
     body.title,
@@ -375,6 +404,7 @@ app.post('/api/tasks', async (req) => {
     body.dueDate ?? null,
     body.remindAt ?? null,
     body.externalRef ?? null,
+    body.priority ?? 4,
     now,
   );
 
@@ -411,6 +441,10 @@ app.patch('/api/tasks/:id', async (req) => {
   if (body.externalRef !== undefined) {
     updates.push('external_ref = ?');
     params.push(body.externalRef ?? null);
+  }
+  if (body.priority !== undefined) {
+    updates.push('priority = ?');
+    params.push(body.priority);
   }
 
   if (updates.length > 0) {
@@ -458,6 +492,7 @@ app.post('/api/tasks/import', async (req) => {
     dueDate: dateStringSchema.optional(),
     remindAt: isoStringSchema.optional(),
     completed: z.boolean().optional(),
+    priority: prioritySchema.optional(),
   }).parse(req.body);
 
   const now = new Date().toISOString();
@@ -486,6 +521,10 @@ app.post('/api/tasks/import', async (req) => {
         updates.push('remind_at = ?');
         params.push(body.remindAt);
       }
+      if (body.priority !== undefined) {
+        updates.push('priority = ?');
+        params.push(body.priority);
+      }
       if (body.completed === false) {
         updates.push('completed_at = NULL');
       }
@@ -501,8 +540,8 @@ app.post('/api/tasks/import', async (req) => {
 
   const id = crypto.randomUUID();
   db.prepare(`
-    INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, completed_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, priority, completed_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     body.title ?? '(Imported task)',
@@ -510,6 +549,7 @@ app.post('/api/tasks/import', async (req) => {
     body.dueDate ?? null,
     body.remindAt ?? null,
     body.externalRef,
+    body.priority ?? 4,
     body.completed ? now : null,
     now,
   );
@@ -571,6 +611,7 @@ const syncInterval = Number(process.env.SYNC_INTERVAL_MS ?? 15 * 60 * 1000);
 const backgroundSync = () => {
   syncAll().catch((err) => app.log.error({ err }, 'background sync failed'));
   syncTodoist().catch((err) => app.log.error({ err }, 'background todoist sync failed'));
+  announceDueReminders().catch((err) => app.log.error({ err }, 'reminder announce failed'));
 };
 setInterval(backgroundSync, syncInterval).unref();
 

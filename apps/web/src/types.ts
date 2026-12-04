@@ -72,6 +72,12 @@ export interface HaEntityConfig {
   temperatures: HaEntityRef[];
   lights: HaEntityRef[];
   scenes: HaEntityRef[];
+  mediaPlayers: HaEntityRef[];
+}
+
+export interface HaTtsConfig {
+  enabled: boolean;
+  voice: string | null;
 }
 
 export interface HaState {
@@ -87,6 +93,7 @@ export interface Task {
   dueDate: string | null;
   remindAt: string | null;
   externalRef: string | null;
+  priority: number;
   completedAt: string | null;
   createdAt: string;
 }

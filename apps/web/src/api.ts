@@ -3,6 +3,7 @@ import type {
   HaEntityConfig,
   HaEntityRef,
   HaState,
+  HaTtsConfig,
   Source,
   Task,
   TodoistConfig,
@@ -89,21 +90,25 @@ export const api = {
 
   getHaConfig: () =>
     fetch(`${BASE}/ha/config`).then((r) =>
-      json<{ url: string; configured: boolean; hasToken: boolean; entities: HaEntityConfig }>(r),
+      json<{ url: string; configured: boolean; hasToken: boolean; entities: HaEntityConfig; tts: HaTtsConfig }>(r),
     ),
 
   updateHaConfig: (body: {
     url?: string;
     token?: string;
     entities?: Partial<HaEntityConfig>;
+    tts?: Partial<HaTtsConfig>;
   }) =>
     fetch(`${BASE}/ha/config`, {
       method: 'PUT',
       headers: jsonHeaders(),
       body: JSON.stringify(body),
     }).then((r) =>
-      json<{ url: string; configured: boolean; hasToken: boolean; entities: HaEntityConfig }>(r),
+      json<{ url: string; configured: boolean; hasToken: boolean; entities: HaEntityConfig; tts: HaTtsConfig }>(r),
     ),
+
+  testHaTts: () =>
+    fetch(`${BASE}/ha/tts/test`, { method: 'POST' }).then((r) => json<{ ok: boolean }>(r)),
 
   resetHaToken: () =>
     fetch(`${BASE}/ha/config/reset`, { method: 'POST' }).then((r) => json<{ ok: boolean }>(r)),
@@ -134,6 +139,7 @@ export const api = {
     dueDate?: string | null;
     remindAt?: string | null;
     externalRef?: string | null;
+    priority?: number;
   }) =>
     fetch(`${BASE}/tasks`, {
       method: 'POST',
@@ -149,6 +155,7 @@ export const api = {
       dueDate: string | null;
       remindAt: string | null;
       externalRef: string | null;
+      priority: number;
     }>,
   ) =>
     fetch(`${BASE}/tasks/${encodeURIComponent(id)}`, {
@@ -176,6 +183,7 @@ export const api = {
     dueDate?: string;
     remindAt?: string;
     completed?: boolean;
+    priority?: number;
   }) =>
     fetch(`${BASE}/tasks/import`, {
       method: 'POST',

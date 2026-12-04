@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   due_date TEXT,
   remind_at TEXT,
   external_ref TEXT,
+  priority INTEGER NOT NULL DEFAULT 4,
   completed_at TEXT,
   created_at TEXT NOT NULL
 );
@@ -70,6 +71,11 @@ CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due_date);
 CREATE INDEX IF NOT EXISTS idx_tasks_completed ON tasks(completed_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_external_ref ON tasks(external_ref);
 `);
+
+const taskColumns = db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[];
+if (!taskColumns.some((c) => c.name === 'priority')) {
+  db.exec('ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 4');
+}
 
 export function getSetting(key: string, fallback: string | null = null): string | null {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
