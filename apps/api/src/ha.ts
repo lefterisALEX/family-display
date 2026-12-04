@@ -9,15 +9,40 @@ export interface HaEntityConfig {
   temperatures: HaEntityRef[];
   lights: HaEntityRef[];
   scenes: HaEntityRef[];
+  mediaPlayers: HaEntityRef[];
 }
 
 const DEFAULT_CONFIG: HaEntityConfig = {
   temperatures: [],
   lights: [],
   scenes: [],
+  mediaPlayers: [],
 };
 
-export function getHaConfig(): { url: string; configured: boolean; entities: HaEntityConfig } {
+export interface HaTtsConfig {
+  enabled: boolean;
+  voice: string | null;
+}
+
+export function getHaTtsConfig(): HaTtsConfig {
+  return {
+    enabled: getSetting('ha.tts_enabled') === '1',
+    voice: getSetting('ha.tts_voice') || null,
+  };
+}
+
+export function saveHaTtsConfig(input: { enabled?: boolean; voice?: string | null }): HaTtsConfig {
+  if (input.enabled !== undefined) setSetting('ha.tts_enabled', input.enabled ? '1' : '0');
+  if (input.voice !== undefined) setSetting('ha.tts_voice', input.voice ?? '');
+  return getHaTtsConfig();
+}
+
+export function getHaConfig(): {
+  url: string;
+  configured: boolean;
+  entities: HaEntityConfig;
+  tts: HaTtsConfig;
+} {
   const url = getSetting('ha.url') ?? '';
   const raw = getSetting('ha.entities');
   let entities = DEFAULT_CONFIG;
@@ -28,7 +53,12 @@ export function getHaConfig(): { url: string; configured: boolean; entities: HaE
       entities = DEFAULT_CONFIG;
     }
   }
-  return { url, configured: Boolean(url && getSetting('ha.token')), entities };
+  return {
+    url,
+    configured: Boolean(url && getSetting('ha.token')),
+    entities,
+    tts: getHaTtsConfig(),
+  };
 }
 
 export function saveHaConfig(input: {
@@ -91,8 +121,9 @@ export async function listHaEntities(type: string, search: string): Promise<HaEn
     lights: ['light'],
     temperatures: ['sensor', 'climate'],
     scenes: ['scene'],
+    mediaPlayers: ['media_player'],
   };
-  const domains = domainMap[type] ?? ['sensor', 'climate', 'light', 'scene'];
+  const domains = domainMap[type] ?? ['sensor', 'climate', 'light', 'scene', 'media_player'];
   return states
     .filter((s) => domains.some((d) => s.entity_id.startsWith(`${d}.`)))
     .filter((s) => !needle || `${s.entity_id} ${friendlyName(s)}`.toLowerCase().includes(needle))
@@ -132,4 +163,20 @@ export async function callHaService(
     body: JSON.stringify({ entity_id: entityId }),
   });
   return res.json().catch(() => ({ ok: true }));
+}
+
+export async function speakTts(message: string, entityIds: string[]): Promise<void> {
+  const tts = getHaTtsConfig();
+  if (!tts.enabled || !tts.voice || entityIds.length === 0) return;
+
+  for (const entityId of entityIds) {
+    await haFetch('/api/services/tts/speak', {
+      method: 'POST',
+      body: JSON.stringify({
+        entity_id: tts.voice,
+        media_player_entity_id: entityId,
+        message,
+      }),
+    }).catch(() => undefined);
+  }
 }

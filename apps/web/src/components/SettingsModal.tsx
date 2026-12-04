@@ -4,6 +4,7 @@ import type {
   WeatherConfig,
   HaEntityConfig,
   HaEntityRef,
+  HaTtsConfig,
   TodoistConfig,
   TodoistProject,
 } from '../types';
@@ -537,7 +538,7 @@ function EntityPicker({
   onChange,
 }: {
   label: string;
-  type: 'temperatures' | 'lights' | 'scenes';
+  type: 'temperatures' | 'lights' | 'scenes' | 'mediaPlayers';
   entities: HaEntityRef[];
   onChange: (list: HaEntityRef[]) => void;
 }) {
@@ -652,9 +653,12 @@ function HaSettings() {
     temperatures: [],
     lights: [],
     scenes: [],
+    mediaPlayers: [],
   });
+  const [tts, setTts] = useState<HaTtsConfig>({ enabled: false, voice: null });
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -664,6 +668,7 @@ function HaSettings() {
         setUrl(c.url);
         setHasToken(c.hasToken);
         setConfig(c.entities);
+        setTts(c.tts);
       })
       .catch(() => {});
   }, []);
@@ -680,6 +685,7 @@ function HaSettings() {
         url,
         token: token || undefined,
         entities: config,
+        tts,
       });
       setHasToken(true);
       setToken('');
@@ -689,6 +695,19 @@ function HaSettings() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function testTts() {
+    setTesting(true);
+    setError(null);
+    try {
+      await api.updateHaConfig({ tts });
+      await api.testHaTts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTesting(false);
     }
   }
 
@@ -737,6 +756,64 @@ function HaSettings() {
         onChange={setList('lights')}
       />
       <EntityPicker label="Scenes" type="scenes" entities={config.scenes} onChange={setList('scenes')} />
+
+      <EntityPicker
+        label="Sonos / speakers"
+        type="mediaPlayers"
+        entities={config.mediaPlayers}
+        onChange={setList('mediaPlayers')}
+      />
+
+      <div className="mt-4 border-t border-slate-800 pt-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h4 className="text-sm font-semibold text-slate-200">
+              Announce reminders on speakers
+            </h4>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Speak due task reminders over the selected speakers using Home
+              Assistant text-to-speech.
+            </p>
+          </div>
+          <ToggleSwitch
+            enabled={tts.enabled}
+            onChange={(enabled) => setTts((prev) => ({ ...prev, enabled }))}
+            label="Toggle speaker reminders"
+          />
+        </div>
+
+        <input
+          value={tts.voice ?? ''}
+          onChange={(e) => setTts((prev) => ({ ...prev, voice: e.target.value || null }))}
+          placeholder="TTS voice entity (e.g. tts.google_en_com)"
+          className="mt-3 w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500"
+        />
+
+        <div className="mt-2 flex items-center gap-2">
+          <button
+            onClick={save}
+            disabled={busy}
+            className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+          >
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+          <button
+            onClick={testTts}
+            disabled={testing || !tts.enabled || !tts.voice}
+            className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+          >
+            {testing ? 'Testing…' : 'Test voice'}
+          </button>
+        </div>
+
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+          Enter the TTS entity id from Home Assistant (e.g.
+          <span className="font-mono"> tts.google_en_com</span> or
+          <span className="font-mono"> tts.piper</span>). Reminders fire on the
+          server at each sync (~every 15 minutes), so a reminder may be spoken up
+          to 15 minutes after its scheduled time.
+        </p>
+      </div>
     </div>
   );
 }
@@ -997,17 +1074,22 @@ export function SettingsModal({
   onClose,
   onChanged,
 }: SettingsModalProps) {
-  const [tab, setTab] = useState<'calendars' | 'integrations' | 'display'>(
-    'calendars',
-  );
+  const [tab, setTab] = useState<
+    'calendars' | 'homeAssistant' | 'todoist' | 'weather' | 'display'
+  >('calendars');
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const categories: { id: 'calendars' | 'integrations' | 'display'; label: string }[] = [
+  const categories: {
+    id: 'calendars' | 'homeAssistant' | 'todoist' | 'weather' | 'display';
+    label: string;
+  }[] = [
     { id: 'calendars', label: 'Calendars' },
-    { id: 'integrations', label: 'Integrations' },
+    { id: 'homeAssistant', label: 'Home Assistant' },
+    { id: 'todoist', label: 'Todoist' },
+    { id: 'weather', label: 'Weather' },
     { id: 'display', label: 'Display' },
   ];
 
@@ -1118,10 +1200,20 @@ export function SettingsModal({
             </div>
           )}
 
-          {tab === 'integrations' && (
+          {tab === 'homeAssistant' && (
             <div className="[&>div:first-child]:mt-0 [&>div:first-child]:border-t-0 [&>div:first-child]:pt-0">
               <HaSettings />
+            </div>
+          )}
+
+          {tab === 'todoist' && (
+            <div className="[&>div:first-child]:mt-0 [&>div:first-child]:border-t-0 [&>div:first-child]:pt-0">
               <TodoistSettings onChanged={onChanged} />
+            </div>
+          )}
+
+          {tab === 'weather' && (
+            <div className="[&>div:first-child]:mt-0 [&>div:first-child]:border-t-0 [&>div:first-child]:pt-0">
               <WeatherSettings weather={weather} onChanged={onChanged} />
             </div>
           )}

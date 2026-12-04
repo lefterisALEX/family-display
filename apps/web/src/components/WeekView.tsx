@@ -2,6 +2,7 @@ import type { CalendarEvent, Task } from '../types';
 import { addDays, eventOverlapsDay, sameDay, sortEvents, toDateString } from '../date';
 import { EventCard } from './EventCard';
 import { TaskItem } from './TaskItem';
+import { sortByPriority } from '../priority';
 
 interface WeekViewProps {
   weekStart: Date;
@@ -34,7 +35,7 @@ export function WeekView({
           events.filter((e) => eventOverlapsDay(e, day, timeZone)),
         );
         const dayStr = toDateString(day, timeZone);
-        const dayTasks = tasks.filter((t) => t.dueDate === dayStr);
+        const dayTasks = sortByPriority(tasks.filter((t) => t.dueDate === dayStr));
         const isToday = sameDay(day, today);
         const isNextWeek = index >= 7;
 
@@ -83,19 +84,6 @@ export function WeekView({
               </button>
             </div>
 
-            {dayTasks.length > 0 && (
-              <div className="space-y-1 border-b border-slate-800/70 p-1.5">
-                {dayTasks.map((task) => (
-                  <TaskItem
-                    key={task.id}
-                    task={task}
-                    onToggle={onToggleTask}
-                    onEdit={onEditTask}
-                  />
-                ))}
-              </div>
-            )}
-
             <div className="flex-1 space-y-1 overflow-y-auto p-1.5">
               {dayEvents.map((event) => (
                 <EventCard key={event.id} event={event} timeZone={timeZone} />
@@ -103,6 +91,18 @@ export function WeekView({
               {dayEvents.length === 0 && dayTasks.length === 0 && (
                 <div className="py-3 text-center text-[10px] text-slate-600">
                   No events
+                </div>
+              )}
+              {dayTasks.length > 0 && (
+                <div className="mt-1 space-y-1 border-t border-slate-800/70 pt-1.5">
+                  {dayTasks.map((task) => (
+                    <TaskItem
+                      key={task.id}
+                      task={task}
+                      onToggle={onToggleTask}
+                      onEdit={onEditTask}
+                    />
+                  ))}
                 </div>
               )}
             </div>

@@ -2,6 +2,7 @@ import type { CalendarEvent, Task } from '../types';
 import { addDays, eventOverlapsDay, formatDate, sortEvents, toDateString } from '../date';
 import { EventCard } from './EventCard';
 import { TaskItem } from './TaskItem';
+import { sortByPriority } from '../priority';
 
 interface AgendaViewProps {
   weekStart: Date;
@@ -23,7 +24,7 @@ export function AgendaView({
   onEditTask,
 }: AgendaViewProps) {
   const days = Array.from({ length: DAYS }, (_, i) => addDays(weekStart, i));
-  const backlog = tasks.filter((t) => !t.dueDate);
+  const backlog = sortByPriority(tasks.filter((t) => !t.dueDate));
 
   return (
     <div className="h-full space-y-4 overflow-y-auto">
@@ -32,7 +33,7 @@ export function AgendaView({
           events.filter((e) => eventOverlapsDay(e, day, timeZone)),
         );
         const dayStr = toDateString(day, timeZone);
-        const dayTasks = tasks.filter((t) => t.dueDate === dayStr);
+        const dayTasks = sortByPriority(tasks.filter((t) => t.dueDate === dayStr));
         if (dayEvents.length === 0 && dayTasks.length === 0) return null;
 
         return (
