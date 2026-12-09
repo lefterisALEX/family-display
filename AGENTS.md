@@ -2,6 +2,20 @@
 
 This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
 
+## Git Workflow (REQUIRED)
+
+**Never commit or push directly to `main`.** For every change:
+
+1. Create a git worktree for the work, e.g.:
+   ```bash
+   git worktree add .worktree/<slug> -b <type>/<slug>
+   ```
+   Do the work inside that worktree (the repo ignores `.worktree/`).
+2. Commit on the branch, push it, and open a PR with `gh pr create`.
+3. Merge the PR into `main` (via `gh pr merge`), then clean up the worktree/branch.
+
+Release builds are triggered by pushing to `main` or pushing a `v*` tag.
+
 ## Quick Reference
 
 ```bash
