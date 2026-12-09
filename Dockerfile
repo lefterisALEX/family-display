@@ -26,8 +26,9 @@ ENV NODE_ENV=production
 RUN apt-get update && apt-get install -y --no-install-recommends gosu && rm -rf /var/lib/apt/lists/*
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=prod-deps /app/package.json ./package.json
-COPY --from=prod-deps /app/apps/api/package.json ./apps/api/package.json
-COPY --from=prod-deps /app/apps/web/package.json ./apps/web/package.json
+# Copy the whole apps dir so workspace-level node_modules (e.g. apps/api/node_modules,
+# where npm nests conflicting deps like node-ical/axios) are included at runtime.
+COPY --from=prod-deps /app/apps ./apps
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/apps/web/dist ./apps/web/dist
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
