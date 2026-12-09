@@ -9,12 +9,3 @@ data/
 
 # Linked git worktrees
 .worktree/
-
-# Beads / Dolt files (added by bd init)
-.dolt/
-*.db
-.beads-credential-key
-.beads.gate.lock
-
-# Beads / Dolt files (added by bd init)
-.beads/proxieddb/
