@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
 import type { CalendarEvent, Source, Task, WeatherConfig } from './types';
-import { addDays, startOfCurrentWeek, startOfWeek } from './date';
+import { addDays, startOfCurrentWeek } from './date';
 import { priorityShowsPopup } from './priority';
 import { Header } from './components/Header';
 import { WeekView } from './components/WeekView';
@@ -14,7 +14,9 @@ import { ReminderBanner } from './components/ReminderBanner';
 import { useWakeLock, getWakeLockEnabled, setWakeLockEnabled as persistWakeLock } from './useWakeLock';
 import { getClockFormat, setClockFormat as persistClockFormat } from './components/Clock';
 
-const RANGE_DAYS = 14;
+const PAGE_DAYS = 14;
+const PAGES_PAST = 2;
+const PAGES_FUTURE = 6;
 
 const AUTO_RETURN_MS = 5 * 60 * 1000;
 const AUTO_RETURN_KEY = 'family-display:auto-return';
@@ -64,7 +66,10 @@ function getAutoReturnToday(): boolean {
 export default function App() {
   const [sources, setSources] = useState<Source[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  const [weekStart, setWeekStart] = useState(() => startOfCurrentWeek());
+  const [activeWeek, setActiveWeek] = useState(() => startOfCurrentWeek());
+  const [scrollRequest, setScrollRequest] = useState<{ date: Date; nonce: number }>(
+    () => ({ date: startOfCurrentWeek(), nonce: 0 }),
+  );
   const [now, setNow] = useState(() => new Date());
   const [view, setView] = useState<'week' | 'agenda'>('week');
   const [tab, setTab] = useState<'calendar' | 'weather' | 'home'>('calendar');
@@ -142,23 +147,29 @@ export default function App() {
   );
 
   const previousCurrentWeek = useRef(currentWeekStart.getTime());
+  const activeWeekRef = useRef(activeWeek);
+  activeWeekRef.current = activeWeek;
 
   useEffect(() => {
     if (currentWeekStart.getTime() === previousCurrentWeek.current) return;
+    const wasOnCurrent =
+      activeWeekRef.current.getTime() === previousCurrentWeek.current;
     previousCurrentWeek.current = currentWeekStart.getTime();
-    setWeekStart(currentWeekStart);
+    if (wasOnCurrent) {
+      setScrollRequest((r) => ({ date: currentWeekStart, nonce: r.nonce + 1 }));
+    }
   }, [currentWeekStart]);
 
   useEffect(() => {
     if (!autoReturnToday || tab !== 'calendar') return;
-    const isCurrentWeek = weekStart.getTime() === currentWeekStart.getTime();
-    if (isCurrentWeek) return;
+    if (activeWeek.getTime() === currentWeekStart.getTime()) return;
     const id = window.setTimeout(
-      () => setWeekStart(currentWeekStart),
+      () =>
+        setScrollRequest((r) => ({ date: currentWeekStart, nonce: r.nonce + 1 })),
       AUTO_RETURN_MS,
     );
     return () => window.clearTimeout(id);
-  }, [autoReturnToday, tab, weekStart, currentWeekStart]);
+  }, [autoReturnToday, tab, activeWeek, currentWeekStart]);
 
   const loadSources = useCallback(async () => {
     const next = await api.getSources();
@@ -171,12 +182,20 @@ export default function App() {
     setWeather(settings.weather);
   }, []);
 
+  const rangeStart = useMemo(
+    () => addDays(currentWeekStart, -PAGES_PAST * PAGE_DAYS),
+    [currentWeekStart],
+  );
+
   const loadEvents = useCallback(async () => {
-    const start = weekStart.toISOString();
-    const end = addDays(weekStart, RANGE_DAYS).toISOString();
+    const start = rangeStart.toISOString();
+    const end = addDays(
+      rangeStart,
+      (PAGES_PAST + PAGES_FUTURE + 1) * PAGE_DAYS,
+    ).toISOString();
     const next = await api.getEvents(start, end);
     setEvents(next);
-  }, [weekStart]);
+  }, [rangeStart]);
 
   const loadTasks = useCallback(async () => {
     const next = await api.getTasks();
@@ -317,13 +336,17 @@ export default function App() {
         tab={tab}
         onTabChange={setTab}
         view={view}
-        onViewChange={setView}
+        onViewChange={(next) => {
+          setView(next);
+          if (next === 'week') {
+            setScrollRequest((r) => ({ date: activeWeek, nonce: r.nonce + 1 }));
+          }
+        }}
         timeZone={timeZone}
         clockFormat={clockFormat}
-        onPrev={() => setWeekStart((d) => addDays(d, -RANGE_DAYS))}
-        onNext={() => setWeekStart((d) => addDays(d, RANGE_DAYS))}
-        onToday={() => setWeekStart(startOfWeek(new Date(), timeZone))}
-        onAddTask={() => setTaskModal({ mode: 'add' })}
+        onToday={() =>
+          setScrollRequest((r) => ({ date: currentWeekStart, nonce: r.nonce + 1 }))
+        }
         onSync={handleSync}
         syncing={syncing}
         onSettings={() => setSettingsOpen(true)}
@@ -346,17 +369,21 @@ export default function App() {
           </div>
         ) : view === 'week' ? (
           <WeekView
-            weekStart={weekStart}
+            currentWeekStart={currentWeekStart}
+            pagesPast={PAGES_PAST}
+            pagesFuture={PAGES_FUTURE}
             events={events}
             tasks={tasks}
             timeZone={timeZone}
+            scrollRequest={scrollRequest}
             onToggleTask={handleToggleTask}
             onEditTask={(task) => setTaskModal({ mode: 'edit', task })}
             onAddTask={(date) => setTaskModal({ mode: 'add', presetDate: date })}
+            onActiveWeekChange={setActiveWeek}
           />
         ) : (
           <AgendaView
-            weekStart={weekStart}
+            weekStart={activeWeek}
             events={events}
             tasks={tasks}
             timeZone={timeZone}

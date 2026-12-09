@@ -1,5 +1,6 @@
 import { Clock, type ClockFormat } from './Clock';
 import { CurrentConditions } from './CurrentConditions';
+import { CalendarTodayIcon, RefreshIcon, SettingsIcon } from './Icons';
 
 interface HeaderProps {
   tab: 'calendar' | 'weather' | 'home';
@@ -8,10 +9,7 @@ interface HeaderProps {
   onViewChange: (view: 'week' | 'agenda') => void;
   timeZone?: string;
   clockFormat: ClockFormat;
-  onPrev: () => void;
-  onNext: () => void;
   onToday: () => void;
-  onAddTask: () => void;
   onSync: () => void;
   syncing: boolean;
   onSettings: () => void;
@@ -54,28 +52,14 @@ export function Header(props: HeaderProps) {
       </div>
 
       {props.tab === 'calendar' && (
-        <div className="flex items-center gap-1">
-          <button
-            onClick={props.onPrev}
-            className="rounded-lg px-2 py-1 text-lg leading-none text-slate-300 hover:bg-slate-800"
-            aria-label="Previous two weeks"
-          >
-            ‹
-          </button>
-          <button
-            onClick={props.onToday}
-            className="rounded-lg px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
-          >
-            Today
-          </button>
-          <button
-            onClick={props.onNext}
-            className="rounded-lg px-2 py-1 text-lg leading-none text-slate-300 hover:bg-slate-800"
-            aria-label="Next two weeks"
-          >
-            ›
-          </button>
-        </div>
+        <button
+          onClick={props.onToday}
+          aria-label="Today"
+          title="Today"
+          className="flex items-center justify-center rounded-lg bg-slate-800 p-2 text-slate-200 hover:bg-slate-700"
+        >
+          <CalendarTodayIcon className="h-4 w-4" />
+        </button>
       )}
 
       <div className="ml-auto flex items-center gap-2">
@@ -104,28 +88,23 @@ export function Header(props: HeaderProps) {
           </div>
         )}
 
-        {props.tab === 'calendar' && (
-          <button
-            onClick={props.onAddTask}
-            className="rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-400 hover:bg-emerald-500/20"
-          >
-            + Task
-          </button>
-        )}
-
         <button
           onClick={props.onSync}
           disabled={props.syncing || props.tab === 'weather'}
-          className="rounded-lg bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-400 hover:bg-sky-500/20 disabled:opacity-50"
+          aria-label="Sync"
+          title="Sync"
+          className="flex items-center justify-center rounded-lg bg-sky-500/10 p-2 text-sky-400 hover:bg-sky-500/20 disabled:opacity-50"
         >
-          {props.syncing ? 'Syncing…' : 'Sync'}
+          <RefreshIcon className={`h-4 w-4 ${props.syncing ? 'animate-spin' : ''}`} />
         </button>
 
         <button
           onClick={props.onSettings}
-          className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+          aria-label="Settings"
+          title="Settings"
+          className="flex items-center justify-center rounded-lg bg-slate-800 p-2 text-slate-200 hover:bg-slate-700"
         >
-          Settings
+          <SettingsIcon className="h-4 w-4" />
         </button>
 
         <div className="flex items-center gap-2">

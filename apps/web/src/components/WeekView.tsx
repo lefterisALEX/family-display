@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useRef } from 'react';
 import type { CalendarEvent, Task } from '../types';
 import { addDays, eventOverlapsDay, sameDay, sortEvents, toDateString } from '../date';
 import { EventCard } from './EventCard';
@@ -5,27 +6,39 @@ import { TaskItem } from './TaskItem';
 import { sortByPriority } from '../priority';
 
 interface WeekViewProps {
-  weekStart: Date;
+  currentWeekStart: Date;
+  pagesPast: number;
+  pagesFuture: number;
   events: CalendarEvent[];
   tasks: Task[];
   timeZone?: string;
+  scrollRequest: { date: Date; nonce: number };
   onToggleTask: (task: Task) => void;
   onEditTask: (task: Task) => void;
   onAddTask: (date: string) => void;
+  onActiveWeekChange: (date: Date) => void;
 }
 
 const DAYS = 14;
 
-export function WeekView({
-  weekStart,
+function WeekPage({
+  pageStart,
   events,
   tasks,
   timeZone,
   onToggleTask,
   onEditTask,
   onAddTask,
-}: WeekViewProps) {
-  const days = Array.from({ length: DAYS }, (_, i) => addDays(weekStart, i));
+}: {
+  pageStart: Date;
+  events: CalendarEvent[];
+  tasks: Task[];
+  timeZone?: string;
+  onToggleTask: (task: Task) => void;
+  onEditTask: (task: Task) => void;
+  onAddTask: (date: string) => void;
+}) {
+  const days = Array.from({ length: DAYS }, (_, i) => addDays(pageStart, i));
   const today = new Date();
 
   return (
@@ -40,16 +53,16 @@ export function WeekView({
         const isNextWeek = index >= 7;
 
         return (
-            <div
-              key={day.toISOString()}
-              className={`group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-slate-900/60 ${
-                isToday
-                  ? 'border-sky-500 ring-1 ring-sky-500'
-                  : isNextWeek
-                    ? 'border-slate-800/60'
-                    : 'border-slate-800'
-              }`}
-            >
+          <div
+            key={day.toISOString()}
+            className={`group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-slate-900/60 ${
+              isToday
+                ? 'border-sky-500 ring-1 ring-sky-500'
+                : isNextWeek
+                  ? 'border-slate-800/60'
+                  : 'border-slate-800'
+            }`}
+          >
             <div
               className={`relative px-2 py-1.5 text-center ${
                 isToday ? 'bg-sky-500/10' : 'bg-slate-900/80'
@@ -84,17 +97,16 @@ export function WeekView({
               </button>
             </div>
 
-            <div className="flex-1 space-y-1 overflow-y-auto p-1.5">
+            <div className="flex-1 space-y-1 overflow-y-auto overscroll-contain p-1.5">
               {dayEvents.map((event) => (
                 <EventCard key={event.id} event={event} timeZone={timeZone} />
               ))}
-              {dayEvents.length === 0 && dayTasks.length === 0 && (
-                <div className="py-3 text-center text-[10px] text-slate-600">
-                  No events
-                </div>
-              )}
               {dayTasks.length > 0 && (
-                <div className="mt-1 space-y-1 border-t border-slate-800/70 pt-1.5">
+                <div
+                  className={`space-y-1 ${
+                    dayEvents.length > 0 ? 'mt-1 border-t border-slate-700 pt-1.5' : ''
+                  }`}
+                >
                   {dayTasks.map((task) => (
                     <TaskItem
                       key={task.id}
@@ -109,6 +121,115 @@ export function WeekView({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+export function WeekView({
+  currentWeekStart,
+  pagesPast,
+  pagesFuture,
+  events,
+  tasks,
+  timeZone,
+  scrollRequest,
+  onToggleTask,
+  onEditTask,
+  onAddTask,
+  onActiveWeekChange,
+}: WeekViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const pages = useMemo(() => {
+    const count = pagesPast + pagesFuture + 1;
+    return Array.from({ length: count }, (_, i) =>
+      addDays(currentWeekStart, (i - pagesPast) * DAYS),
+    );
+  }, [currentWeekStart, pagesPast, pagesFuture]);
+
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+  const activeRef = useRef<number | null>(null);
+  const didMount = useRef(false);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const h = container.clientHeight || 1;
+      const list = pagesRef.current;
+      const idx = Math.max(
+        0,
+        Math.min(list.length - 1, Math.round(container.scrollTop / h)),
+      );
+      if (activeRef.current !== idx) {
+        activeRef.current = idx;
+        onActiveWeekChange(list[idx]);
+      }
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    container.addEventListener('scroll', onScroll, { passive: true });
+    update();
+    return () => {
+      container.removeEventListener('scroll', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [onActiveWeekChange]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const list = pagesRef.current;
+    const h = container.clientHeight;
+    let idx = list.findIndex(
+      (p) => p.getTime() === scrollRequest.date.getTime(),
+    );
+    if (idx < 0) {
+      let bestDiff = Infinity;
+      list.forEach((p, i) => {
+        const diff = Math.abs(p.getTime() - scrollRequest.date.getTime());
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          idx = i;
+        }
+      });
+    }
+    if (idx >= 0 && h > 0) {
+      container.scrollTo({
+        top: idx * h,
+        behavior: didMount.current ? 'smooth' : 'auto',
+      });
+    }
+    didMount.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollRequest.nonce, scrollRequest.date]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain"
+    >
+      {pages.map((pageStart) => (
+        <section
+          key={pageStart.toISOString()}
+          data-page-start={pageStart.toISOString()}
+          className="h-full snap-start"
+        >
+          <WeekPage
+            pageStart={pageStart}
+            events={events}
+            tasks={tasks}
+            timeZone={timeZone}
+            onToggleTask={onToggleTask}
+            onEditTask={onEditTask}
+            onAddTask={onAddTask}
+          />
+        </section>
+      ))}
     </div>
   );
 }

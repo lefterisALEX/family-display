@@ -9,12 +9,12 @@ export interface PriorityStyle {
 const PRIORITY_STYLES: Record<number, PriorityStyle> = {
   1: {
     label: 'P1',
-    row: 'bg-red-500/15 hover:bg-red-500/25',
+    row: 'bg-red-500/20 hover:bg-red-500/30',
     accent: 'bg-red-500',
   },
   2: {
     label: 'P2',
-    row: 'bg-amber-500/15 hover:bg-amber-500/25',
+    row: 'bg-amber-500/20 hover:bg-amber-500/30',
     accent: 'bg-amber-500',
   },
   3: {
@@ -24,8 +24,8 @@ const PRIORITY_STYLES: Record<number, PriorityStyle> = {
   },
   4: {
     label: 'P4',
-    row: 'bg-slate-800/60 hover:bg-slate-700/60',
-    accent: 'bg-slate-600',
+    row: 'bg-slate-700/50 hover:bg-slate-700/70',
+    accent: 'bg-slate-400',
   },
 };
 
