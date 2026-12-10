@@ -141,9 +141,16 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  const currentWeekStart = useMemo(
-    () => startOfCurrentWeek(timeZone),
+  const currentWeekStartMs = useMemo(
+    () => startOfCurrentWeek(timeZone).getTime(),
     [timeZone, now],
+  );
+
+  // Keep a stable identity while the week is unchanged so dependents
+  // (loadEvents, paging) don't re-run on every `now` tick.
+  const currentWeekStart = useMemo(
+    () => new Date(currentWeekStartMs),
+    [currentWeekStartMs],
   );
 
   const previousCurrentWeek = useRef(currentWeekStart.getTime());
