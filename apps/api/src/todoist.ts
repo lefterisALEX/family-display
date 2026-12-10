@@ -13,11 +13,18 @@ export interface TodoistConfig {
   lastError: string | null;
 }
 
+export type ProjectBadgeMode = 'icon' | 'text' | 'both';
+
 export interface TodoistProject {
   id: string;
   name: string;
   label?: string | null;
   icon?: string | null;
+  mode?: ProjectBadgeMode | null;
+}
+
+export function normalizeBadgeMode(value: unknown): ProjectBadgeMode | null {
+  return value === 'icon' || value === 'text' || value === 'both' ? value : null;
 }
 
 interface TodoistTask {
@@ -52,6 +59,7 @@ function readProjects(): TodoistProject[] {
             name: p.name || p.id,
             label: p.label ?? null,
             icon: p.icon ?? null,
+            mode: normalizeBadgeMode(p.mode),
           }));
       }
     } catch {
@@ -95,6 +103,7 @@ export function saveTodoistConfig(input: {
         name: p.name || p.id,
         label: p.label?.trim() ? p.label.trim() : null,
         icon: p.icon?.trim() ? p.icon.trim() : null,
+        mode: normalizeBadgeMode(p.mode),
       }));
     setSetting('todoist.projects', JSON.stringify(cleaned));
     // Clear the legacy single-project settings once migrated.

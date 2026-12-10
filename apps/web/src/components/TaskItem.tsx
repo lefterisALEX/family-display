@@ -10,6 +10,10 @@ interface TaskItemProps {
 
 export function TaskItem({ task, onToggle, onEdit, compact }: TaskItemProps) {
   const priority = priorityStyle(task.priority);
+  const mode = task.projectMode ?? 'both';
+  const hasIcon = Boolean(task.projectIcon);
+  const showIcon = hasIcon && mode !== 'text';
+  const showText = Boolean(task.projectLabel) && (mode !== 'icon' || !hasIcon);
   return (
     <div
       className={`group flex items-center gap-1.5 rounded-md border border-slate-700/60 px-2 py-1.5 transition-colors ${
@@ -40,7 +44,7 @@ export function TaskItem({ task, onToggle, onEdit, compact }: TaskItemProps) {
       >
         {task.title}
       </button>
-      {task.projectLabel && (
+      {task.projectLabel && (showIcon || showText) && (
         <span
           className={`flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] ${
             task.completedAt
@@ -49,8 +53,10 @@ export function TaskItem({ task, onToggle, onEdit, compact }: TaskItemProps) {
           }`}
           title={task.projectLabel}
         >
-          {task.projectIcon && <span aria-hidden="true">{task.projectIcon}</span>}
-          <span className="max-w-[6rem] truncate">{task.projectLabel}</span>
+          {showIcon && <span aria-hidden="true">{task.projectIcon}</span>}
+          {showText && (
+            <span className="max-w-[6rem] truncate">{task.projectLabel}</span>
+          )}
         </span>
       )}
     </div>

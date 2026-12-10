@@ -7,6 +7,7 @@ import type {
   HaTtsConfig,
   TodoistConfig,
   TodoistProject,
+  ProjectBadgeMode,
 } from '../types';
 import type { ClockFormat } from './Clock';
 import type { FontScale } from '../App';
@@ -827,6 +828,7 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [icons, setIcons] = useState<Record<string, string>>({});
+  const [modes, setModes] = useState<Record<string, ProjectBadgeMode>>({});
   const [iconPickerFor, setIconPickerFor] = useState<string | null>(null);
   const [config, setConfig] = useState<TodoistConfig | null>(null);
   const [busy, setBusy] = useState(false);
@@ -842,6 +844,7 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
     setSelectedIds(c.projects.map((p) => p.id));
     setLabels(Object.fromEntries(c.projects.map((p) => [p.id, p.label ?? ''])));
     setIcons(Object.fromEntries(c.projects.map((p) => [p.id, p.icon ?? ''])));
+    setModes(Object.fromEntries(c.projects.map((p) => [p.id, p.mode ?? 'both'])));
   }, []);
 
   useEffect(() => {
@@ -892,6 +895,7 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
           name: p.name,
           label: labels[p.id]?.trim() || null,
           icon: icons[p.id]?.trim() || DEFAULT_PROJECT_ICON,
+          mode: modes[p.id] ?? 'both',
         }));
       await api.updateTodoistConfig({
         token: token || undefined,
@@ -1005,14 +1009,37 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
                     </button>
                   </div>
                   {checked && (
-                    <input
-                      value={labels[p.id] ?? ''}
-                      onChange={(e) =>
-                        setLabels((prev) => ({ ...prev, [p.id]: e.target.value }))
-                      }
-                      placeholder={`Display name (default: ${p.name})`}
-                      className="mt-1.5 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
-                    />
+                    <>
+                      <input
+                        value={labels[p.id] ?? ''}
+                        onChange={(e) =>
+                          setLabels((prev) => ({ ...prev, [p.id]: e.target.value }))
+                        }
+                        placeholder={`Display name (default: ${p.name})`}
+                        className="mt-1.5 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
+                      />
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <span className="text-[11px] text-slate-500">Show:</span>
+                        <div className="flex rounded-lg border border-slate-800 p-0.5">
+                          {(['icon', 'text', 'both'] as const).map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() =>
+                                setModes((prev) => ({ ...prev, [p.id]: m }))
+                              }
+                              className={`rounded-md px-2 py-1 text-[11px] ${
+                                (modes[p.id] ?? 'both') === m
+                                  ? 'bg-slate-700 text-slate-100'
+                                  : 'text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              {m === 'icon' ? 'Icon' : m === 'text' ? 'Text' : 'Both'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
                   )}
                   {open && (
                     <div className="mt-1.5 grid grid-cols-8 gap-1">
