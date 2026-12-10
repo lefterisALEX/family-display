@@ -97,7 +97,7 @@ function WeekPage({
               </button>
             </div>
 
-            <div className="flex-1 space-y-1 overflow-y-auto overscroll-contain p-1.5">
+            <div className="flex-1 space-y-1 overflow-y-auto p-1.5">
               {dayEvents.map((event) => (
                 <EventCard key={event.id} event={event} timeZone={timeZone} />
               ))}
@@ -207,6 +207,42 @@ export function WeekView({
     didMount.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scrollRequest.nonce, scrollRequest.date]);
+
+  // Translate a wheel/trackpad gesture into a single-page flip. Without this,
+  // mandatory snap can swallow small wheel deltas and nested day columns can
+  // capture the gesture, so the pager only moved when the scrollbar was dragged.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let lockUntil = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      // Let an inner column scroll first while it still has room this direction.
+      let el = e.target as HTMLElement | null;
+      while (el && el !== container) {
+        if (el.scrollHeight - el.clientHeight > 1) {
+          const atTop = el.scrollTop <= 0;
+          const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+          if ((e.deltaY > 0 && !atBottom) || (e.deltaY < 0 && !atTop)) return;
+          break;
+        }
+        el = el.parentElement;
+      }
+      e.preventDefault();
+      const now = Date.now();
+      if (now < lockUntil) return;
+      const h = container.clientHeight || 1;
+      const list = pagesRef.current;
+      const current = Math.round(container.scrollTop / h);
+      const dir = e.deltaY > 0 ? 1 : -1;
+      const target = Math.max(0, Math.min(list.length - 1, current + dir));
+      if (target === current) return;
+      lockUntil = now + 450;
+      container.scrollTo({ top: target * h, behavior: 'smooth' });
+    };
+    container.addEventListener('wheel', onWheel, { passive: false });
+    return () => container.removeEventListener('wheel', onWheel);
+  }, []);
 
   return (
     <div
