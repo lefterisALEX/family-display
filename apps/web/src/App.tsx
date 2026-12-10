@@ -178,6 +178,17 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [autoReturnToday, tab, activeWeek, currentWeekStart]);
 
+  const weekOffsetLabel = useMemo(() => {
+    const msPerWeek = 7 * 24 * 60 * 60 * 1000;
+    const weeks = Math.round(
+      (activeWeek.getTime() - currentWeekStart.getTime()) / msPerWeek,
+    );
+    if (weeks === 0) return 'This week';
+    if (weeks === 1) return '+1 week';
+    if (weeks === -1) return '-1 week';
+    return weeks > 0 ? `+${weeks} weeks` : `${weeks} weeks`;
+  }, [activeWeek, currentWeekStart]);
+
   const loadSources = useCallback(async () => {
     const next = await api.getSources();
     setSources(next);
@@ -351,6 +362,7 @@ export default function App() {
         }}
         timeZone={timeZone}
         clockFormat={clockFormat}
+        weekOffsetLabel={weekOffsetLabel}
         onToday={() =>
           setScrollRequest((r) => ({ date: currentWeekStart, nonce: r.nonce + 1 }))
         }

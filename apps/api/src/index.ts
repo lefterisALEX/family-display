@@ -108,6 +108,9 @@ function mapTask(row: TaskRow): Task {
     dueDate: row.due_date,
     remindAt: row.remind_at,
     externalRef: row.external_ref,
+    projectId: row.project_id,
+    projectLabel: null,
+    projectIcon: null,
     priority: row.priority,
     completedAt: row.completed_at,
     createdAt: row.created_at,
@@ -354,6 +357,8 @@ app.put('/api/todoist/config', async (req) => {
         z.object({
           id: z.string().min(1).max(100),
           name: z.string().max(200).optional(),
+          label: z.string().max(200).nullable().optional(),
+          icon: z.string().max(16).nullable().optional(),
         }),
       )
       .optional(),
@@ -361,7 +366,12 @@ app.put('/api/todoist/config', async (req) => {
   return saveTodoistConfig({
     enabled: body.enabled,
     token: body.token,
-    projects: body.projects?.map((p) => ({ id: p.id, name: p.name ?? p.id })),
+    projects: body.projects?.map((p) => ({
+      id: p.id,
+      name: p.name ?? p.id,
+      label: p.label ?? null,
+      icon: p.icon ?? null,
+    })),
   });
 });
 
@@ -396,7 +406,17 @@ app.get('/api/tasks', async (req) => {
     : 'SELECT * FROM tasks WHERE completed_at IS NULL ORDER BY (due_date IS NULL), due_date ASC, created_at ASC';
 
   const rows = db.prepare(sql).all() as TaskRow[];
-  return rows.map(mapTask);
+  const projects = new Map(getTodoistConfig().projects.map((p) => [p.id, p]));
+  return rows.map(mapTask).map((task) => {
+    if (!task.projectId) return task;
+    const project = projects.get(task.projectId);
+    if (!project) return task;
+    return {
+      ...task,
+      projectLabel: project.label?.trim() || project.name,
+      projectIcon: project.icon?.trim() || null,
+    };
+  });
 });
 
 app.post('/api/tasks', async (req) => {
