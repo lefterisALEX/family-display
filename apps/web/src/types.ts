@@ -86,6 +86,8 @@ export interface HaState {
   name: string;
 }
 
+export type ProjectBadgeMode = 'icon' | 'text' | 'both';
+
 export interface Task {
   id: string;
   title: string;
@@ -96,6 +98,7 @@ export interface Task {
   projectId: string | null;
   projectLabel: string | null;
   projectIcon: string | null;
+  projectMode: ProjectBadgeMode | null;
   priority: number;
   completedAt: string | null;
   createdAt: string;
@@ -114,4 +117,5 @@ export interface TodoistProject {
   name: string;
   label?: string | null;
   icon?: string | null;
+  mode?: ProjectBadgeMode | null;
 }
