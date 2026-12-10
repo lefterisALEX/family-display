@@ -8,8 +8,7 @@ const PAGE_SIZE = 200;
 export interface TodoistConfig {
   enabled: boolean;
   hasToken: boolean;
-  projectId: string | null;
-  projectName: string | null;
+  projects: TodoistProject[];
   lastSyncedAt: string | null;
   lastError: string | null;
 }
@@ -37,12 +36,33 @@ interface TodoistSyncResult {
   error?: string;
 }
 
+function readProjects(): TodoistProject[] {
+  const raw = getSetting('todoist.projects');
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as TodoistProject[];
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((p) => p && typeof p.id === 'string' && p.id)
+          .map((p) => ({ id: p.id, name: p.name || p.id }));
+      }
+    } catch {
+      // ignore malformed JSON and fall through to legacy migration
+    }
+  }
+  // Migrate the legacy single-project setting.
+  const legacyId = getSetting('todoist.project_id');
+  if (legacyId) {
+    return [{ id: legacyId, name: getSetting('todoist.project_name') || legacyId }];
+  }
+  return [];
+}
+
 export function getTodoistConfig(): TodoistConfig {
   return {
     enabled: getSetting('todoist.enabled') === '1',
     hasToken: Boolean(getSetting('todoist.token')),
-    projectId: getSetting('todoist.project_id'),
-    projectName: getSetting('todoist.project_name'),
+    projects: readProjects(),
     lastSyncedAt: getSetting('todoist.last_synced_at'),
     lastError: getSetting('todoist.last_error'),
   };
@@ -51,8 +71,7 @@ export function getTodoistConfig(): TodoistConfig {
 export function saveTodoistConfig(input: {
   enabled?: boolean;
   token?: string;
-  projectId?: string | null;
-  projectName?: string | null;
+  projects?: TodoistProject[];
 }): TodoistConfig {
   if (input.enabled !== undefined) {
     setSetting('todoist.enabled', input.enabled ? '1' : '0');
@@ -60,11 +79,14 @@ export function saveTodoistConfig(input: {
   if (input.token !== undefined && input.token.trim() !== '') {
     setSetting('todoist.token', input.token.trim());
   }
-  if (input.projectId !== undefined) {
-    setSetting('todoist.project_id', input.projectId ?? '');
-  }
-  if (input.projectName !== undefined) {
-    setSetting('todoist.project_name', input.projectName ?? '');
+  if (input.projects !== undefined) {
+    const cleaned = input.projects
+      .filter((p) => p && p.id)
+      .map((p) => ({ id: p.id, name: p.name || p.id }));
+    setSetting('todoist.projects', JSON.stringify(cleaned));
+    // Clear the legacy single-project settings once migrated.
+    setSetting('todoist.project_id', '');
+    setSetting('todoist.project_name', '');
   }
   return getTodoistConfig();
 }
@@ -178,9 +200,26 @@ export async function syncTodoist(): Promise<TodoistSyncResult> {
   }
 
   try {
-    const params: Record<string, string> = {};
-    if (config.projectId) params.project_id = config.projectId;
-    const tasks = await fetchAll<TodoistTask>('/tasks', params);
+    // With no projects selected, sync everything; otherwise fetch each
+    // selected project and merge (deduping tasks that appear in more than one).
+    let tasks: TodoistTask[];
+    if (config.projects.length === 0) {
+      tasks = await fetchAll<TodoistTask>('/tasks', {});
+    } else {
+      const seen = new Set<string>();
+      tasks = [];
+      for (const project of config.projects) {
+        const projectTasks = await fetchAll<TodoistTask>('/tasks', {
+          project_id: project.id,
+        });
+        for (const task of projectTasks) {
+          if (!seen.has(task.id)) {
+            seen.add(task.id);
+            tasks.push(task);
+          }
+        }
+      }
+    }
 
     const now = new Date().toISOString();
     const activeIds = new Set(tasks.map((t) => t.id));

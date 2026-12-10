@@ -197,8 +197,7 @@ export const api = {
   updateTodoistConfig: (body: {
     enabled?: boolean;
     token?: string;
-    projectId?: string | null;
-    projectName?: string | null;
+    projects?: TodoistProject[];
   }) =>
     fetch(`${BASE}/todoist/config`, {
       method: 'PUT',
