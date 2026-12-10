@@ -101,8 +101,7 @@ export interface Task {
 export interface TodoistConfig {
   enabled: boolean;
   hasToken: boolean;
-  projectId: string | null;
-  projectName: string | null;
+  projects: TodoistProject[];
   lastSyncedAt: string | null;
   lastError: string | null;
 }

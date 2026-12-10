@@ -822,8 +822,8 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
   const [enabled, setEnabled] = useState(false);
   const [token, setToken] = useState('');
   const [hasToken, setHasToken] = useState(false);
-  const [projectId, setProjectId] = useState('');
   const [projects, setProjects] = useState<TodoistProject[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [config, setConfig] = useState<TodoistConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -835,7 +835,7 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
     setConfig(c);
     setEnabled(c.enabled);
     setHasToken(c.hasToken);
-    setProjectId(c.projectId ?? '');
+    setSelectedIds(c.projects.map((p) => p.id));
   }, []);
 
   useEffect(() => {
@@ -852,6 +852,12 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
       .then(setProjects)
       .catch(() => setProjects([]));
   }, [hasToken]);
+
+  function toggleProject(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
 
   async function toggle(next: boolean) {
     setBusy(true);
@@ -873,11 +879,10 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
     setSaved(false);
     setError(null);
     try {
-      const selected = projects.find((p) => p.id === projectId) ?? null;
+      const chosen = projects.filter((p) => selectedIds.includes(p.id));
       await api.updateTodoistConfig({
         token: token || undefined,
-        projectId: projectId || null,
-        projectName: selected?.name ?? null,
+        projects: chosen,
       });
       setHasToken(true);
       setToken('');
@@ -932,19 +937,53 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
         className="mt-3 w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500"
       />
 
-      <select
-        value={projectId}
-        onChange={(e) => setProjectId(e.target.value)}
-        disabled={!hasToken}
-        className="mt-2 w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-sky-500 disabled:opacity-50"
-      >
-        <option value="">All projects</option>
-        {projects.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+      <div className="mt-3">
+        <div className="mb-1 flex items-center justify-between">
+          <span className="text-xs font-medium text-slate-300">
+            Projects to show
+          </span>
+          <button
+            onClick={() => setSelectedIds([])}
+            disabled={selectedIds.length === 0}
+            className="text-[11px] text-sky-400 hover:text-sky-300 disabled:opacity-40"
+          >
+            All projects
+          </button>
+        </div>
+        {!hasToken ? (
+          <div className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-[11px] text-slate-600">
+            Add an API token to load your projects.
+          </div>
+        ) : projects.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-slate-800 px-3 py-2 text-[11px] text-slate-600">
+            No projects found.
+          </div>
+        ) : (
+          <div className="max-h-56 space-y-0.5 overflow-y-auto rounded-lg border border-slate-800 p-2">
+            {projects.map((p) => (
+              <label
+                key={p.id}
+                className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-slate-800/60"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(p.id)}
+                  onChange={() => toggleProject(p.id)}
+                  className="h-4 w-4 shrink-0 accent-sky-500"
+                />
+                <span className="truncate text-sm text-slate-200">{p.name}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        <p className="mt-1 text-[11px] text-slate-500">
+          {selectedIds.length === 0
+            ? 'All projects are synced to the display.'
+            : `${selectedIds.length} project${
+                selectedIds.length === 1 ? '' : 's'
+              } synced to the display.`}
+        </p>
+      </div>
 
       <div className="mt-2 flex items-center gap-2">
         <button
@@ -978,10 +1017,10 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
       )}
 
       <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-        Tasks from your Todoist project (or all projects) appear on the display
-        with their due date. Completing a task on the display also completes it
-        in Todoist, and vice-versa. Create a token at Todoist → Settings →
-        Integrations → API token. The token stays on the server.
+        Tasks from the selected Todoist projects appear on the display with their
+        due date. Completing a task on the display also completes it in Todoist,
+        and vice-versa. Create a token at Todoist → Settings → Integrations → API
+        token. The token stays on the server.
       </p>
     </div>
   );

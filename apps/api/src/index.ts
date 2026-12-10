@@ -349,10 +349,20 @@ app.put('/api/todoist/config', async (req) => {
   const body = z.object({
     enabled: z.boolean().optional(),
     token: z.string().trim().max(200).optional(),
-    projectId: z.string().max(100).nullable().optional(),
-    projectName: z.string().max(200).nullable().optional(),
+    projects: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(100),
+          name: z.string().max(200).optional(),
+        }),
+      )
+      .optional(),
   }).parse(req.body);
-  return saveTodoistConfig(body);
+  return saveTodoistConfig({
+    enabled: body.enabled,
+    token: body.token,
+    projects: body.projects?.map((p) => ({ id: p.id, name: p.name ?? p.id })),
+  });
 });
 
 app.get('/api/todoist/projects', async () => listTodoistProjects());
