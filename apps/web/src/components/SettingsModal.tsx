@@ -1218,7 +1218,7 @@ export function SettingsModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl sm:flex-row"
+        className="flex h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl sm:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
         <aside className="flex shrink-0 flex-row gap-1 border-b border-slate-800 p-3 sm:w-44 sm:flex-col sm:border-r sm:border-b-0 sm:p-4">
@@ -1240,17 +1240,20 @@ export function SettingsModal({
           ))}
         </aside>
 
-        <div className="relative min-w-0 flex-1 overflow-y-auto p-5 sm:p-6">
-          <div className="mb-4 flex items-center justify-between sm:hidden">
-            <h2 className="text-lg font-semibold">Settings</h2>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+            <h2 className="text-base font-semibold text-slate-200">
+              {categories.find((c) => c.id === tab)?.label}
+            </h2>
+            <button
+              onClick={onClose}
+              className="rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+              aria-label="Close settings"
+            >
+              ✕
+            </button>
           </div>
-          <button
-            onClick={onClose}
-            className="absolute top-3 right-3 rounded-lg px-2 py-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-            aria-label="Close settings"
-          >
-            ✕
-          </button>
+          <div className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-6">
 
           {tab === 'calendars' && (
             <div className="[&>div:first-child]:mt-0 [&>div:first-child]:border-t-0 [&>div:first-child]:pt-0">
@@ -1347,6 +1350,7 @@ export function SettingsModal({
               />
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>
