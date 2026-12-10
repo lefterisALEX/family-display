@@ -98,6 +98,7 @@ export interface Task {
   projectId: string | null;
   projectLabel: string | null;
   projectIcon: string | null;
+  projectColor: string | null;
   projectMode: ProjectBadgeMode | null;
   priority: number;
   completedAt: string | null;
@@ -117,5 +118,6 @@ export interface TodoistProject {
   name: string;
   label?: string | null;
   icon?: string | null;
+  color?: string | null;
   mode?: ProjectBadgeMode | null;
 }

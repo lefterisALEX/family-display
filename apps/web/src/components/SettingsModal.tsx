@@ -13,6 +13,7 @@ import type { ClockFormat } from './Clock';
 import type { FontScale } from '../App';
 import { api } from '../api';
 import { DEFAULT_PROJECT_ICON, PROJECT_ICONS } from '../projectIcons';
+import { PROJECT_COLORS } from '../projectColors';
 
 interface SettingsModalProps {
   sources: Source[];
@@ -828,6 +829,7 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [icons, setIcons] = useState<Record<string, string>>({});
+  const [colors, setColors] = useState<Record<string, string>>({});
   const [modes, setModes] = useState<Record<string, ProjectBadgeMode>>({});
   const [iconPickerFor, setIconPickerFor] = useState<string | null>(null);
   const [config, setConfig] = useState<TodoistConfig | null>(null);
@@ -844,6 +846,7 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
     setSelectedIds(c.projects.map((p) => p.id));
     setLabels(Object.fromEntries(c.projects.map((p) => [p.id, p.label ?? ''])));
     setIcons(Object.fromEntries(c.projects.map((p) => [p.id, p.icon ?? ''])));
+    setColors(Object.fromEntries(c.projects.map((p) => [p.id, p.color ?? ''])));
     setModes(Object.fromEntries(c.projects.map((p) => [p.id, p.mode ?? 'both'])));
   }, []);
 
@@ -895,6 +898,7 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
           name: p.name,
           label: labels[p.id]?.trim() || null,
           icon: icons[p.id]?.trim() || DEFAULT_PROJECT_ICON,
+          color: colors[p.id]?.trim() || null,
           mode: modes[p.id] ?? 'both',
         }));
       await api.updateTodoistConfig({
@@ -1037,6 +1041,31 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
                               {m === 'icon' ? 'Icon' : m === 'text' ? 'Text' : 'Both'}
                             </button>
                           ))}
+                        </div>
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <span className="text-[11px] text-slate-500">Colour:</span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {PROJECT_COLORS.map((c) => {
+                            const active = (colors[p.id] ?? '') === c.hex;
+                            return (
+                              <button
+                                key={c.label}
+                                type="button"
+                                onClick={() =>
+                                  setColors((prev) => ({ ...prev, [p.id]: c.hex }))
+                                }
+                                title={c.label}
+                                aria-label={c.label}
+                                className={`h-5 w-5 rounded-full border ${
+                                  active
+                                    ? 'border-sky-400 ring-1 ring-sky-400'
+                                    : 'border-slate-600'
+                                } ${!c.hex ? 'bg-slate-700' : ''}`}
+                                style={c.hex ? { backgroundColor: c.hex } : undefined}
+                              />
+                            );
+                          })}
                         </div>
                       </div>
                     </>
