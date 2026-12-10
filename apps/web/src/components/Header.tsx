@@ -9,6 +9,7 @@ interface HeaderProps {
   onViewChange: (view: 'week' | 'agenda') => void;
   timeZone?: string;
   clockFormat: ClockFormat;
+  weekOffsetLabel?: string;
   onToday: () => void;
   onSync: () => void;
   syncing: boolean;
@@ -52,14 +53,21 @@ export function Header(props: HeaderProps) {
       </div>
 
       {props.tab === 'calendar' && (
-        <button
-          onClick={props.onToday}
-          aria-label="Today"
-          title="Today"
-          className="flex items-center justify-center rounded-lg bg-slate-800 p-2 text-slate-200 hover:bg-slate-700"
-        >
-          <CalendarTodayIcon className="h-4 w-4" />
-        </button>
+        <>
+          <button
+            onClick={props.onToday}
+            aria-label="Today"
+            title="Today"
+            className="flex items-center justify-center rounded-lg bg-slate-800 p-2 text-slate-200 hover:bg-slate-700"
+          >
+            <CalendarTodayIcon className="h-4 w-4" />
+          </button>
+          {props.weekOffsetLabel && (
+            <span className="rounded-lg bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-300">
+              {props.weekOffsetLabel}
+            </span>
+          )}
+        </>
       )}
 
       <div className="ml-auto flex items-center gap-2">

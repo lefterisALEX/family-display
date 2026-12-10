@@ -102,11 +102,7 @@ function WeekPage({
                 <EventCard key={event.id} event={event} timeZone={timeZone} />
               ))}
               {dayTasks.length > 0 && (
-                <div
-                  className={`space-y-1 ${
-                    dayEvents.length > 0 ? 'mt-1 border-t border-slate-700 pt-1.5' : ''
-                  }`}
-                >
+                <div className={`space-y-1 ${dayEvents.length > 0 ? 'mt-1' : ''}`}>
                   {dayTasks.map((task) => (
                     <TaskItem
                       key={task.id}

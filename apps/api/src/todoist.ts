@@ -16,6 +16,8 @@ export interface TodoistConfig {
 export interface TodoistProject {
   id: string;
   name: string;
+  label?: string | null;
+  icon?: string | null;
 }
 
 interface TodoistTask {
@@ -23,6 +25,7 @@ interface TodoistTask {
   content: string;
   description: string;
   priority: number;
+  project_id: string;
   due: {
     date: string;
     timezone?: string | null;
@@ -44,7 +47,12 @@ function readProjects(): TodoistProject[] {
       if (Array.isArray(parsed)) {
         return parsed
           .filter((p) => p && typeof p.id === 'string' && p.id)
-          .map((p) => ({ id: p.id, name: p.name || p.id }));
+          .map((p) => ({
+            id: p.id,
+            name: p.name || p.id,
+            label: p.label ?? null,
+            icon: p.icon ?? null,
+          }));
       }
     } catch {
       // ignore malformed JSON and fall through to legacy migration
@@ -82,7 +90,12 @@ export function saveTodoistConfig(input: {
   if (input.projects !== undefined) {
     const cleaned = input.projects
       .filter((p) => p && p.id)
-      .map((p) => ({ id: p.id, name: p.name || p.id }));
+      .map((p) => ({
+        id: p.id,
+        name: p.name || p.id,
+        label: p.label?.trim() ? p.label.trim() : null,
+        icon: p.icon?.trim() ? p.icon.trim() : null,
+      }));
     setSetting('todoist.projects', JSON.stringify(cleaned));
     // Clear the legacy single-project settings once migrated.
     setSetting('todoist.project_id', '');
@@ -245,13 +258,14 @@ export async function syncTodoist(): Promise<TodoistSyncResult> {
 
     // Upsert active Todoist tasks into the local task list.
     const upsert = db.prepare(`
-      INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, priority, completed_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
+      INSERT INTO tasks (id, title, notes, due_date, remind_at, external_ref, project_id, priority, completed_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
       ON CONFLICT(external_ref) DO UPDATE SET
         title = excluded.title,
         notes = excluded.notes,
         due_date = excluded.due_date,
         remind_at = excluded.remind_at,
+        project_id = excluded.project_id,
         priority = excluded.priority,
         completed_at = excluded.completed_at
     `);
@@ -262,6 +276,7 @@ export async function syncTodoist(): Promise<TodoistSyncResult> {
       dueDate: string | null;
       remindAt: string | null;
       externalRef: string;
+      projectId: string | null;
       priority: number;
       createdAt: string;
     }[]) => {
@@ -273,6 +288,7 @@ export async function syncTodoist(): Promise<TodoistSyncResult> {
           t.dueDate,
           t.remindAt,
           t.externalRef,
+          t.projectId,
           t.priority,
           t.createdAt,
         );
@@ -288,6 +304,7 @@ export async function syncTodoist(): Promise<TodoistSyncResult> {
           dueDate,
           remindAt,
           externalRef: todoistExternalRef(t.id),
+          projectId: t.project_id || null,
           priority: mapPriority(t.priority),
           createdAt: now,
         };

@@ -40,6 +40,19 @@ export function TaskItem({ task, onToggle, onEdit, compact }: TaskItemProps) {
       >
         {task.title}
       </button>
+      {task.projectLabel && (
+        <span
+          className={`flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] ${
+            task.completedAt
+              ? 'bg-slate-800/60 text-slate-500'
+              : 'bg-slate-700/60 text-slate-300'
+          }`}
+          title={task.projectLabel}
+        >
+          {task.projectIcon && <span aria-hidden="true">{task.projectIcon}</span>}
+          <span className="max-w-[6rem] truncate">{task.projectLabel}</span>
+        </span>
+      )}
     </div>
   );
 }

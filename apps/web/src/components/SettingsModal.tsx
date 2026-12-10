@@ -11,6 +11,7 @@ import type {
 import type { ClockFormat } from './Clock';
 import type { FontScale } from '../App';
 import { api } from '../api';
+import { DEFAULT_PROJECT_ICON, PROJECT_ICONS } from '../projectIcons';
 
 interface SettingsModalProps {
   sources: Source[];
@@ -824,6 +825,9 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
   const [hasToken, setHasToken] = useState(false);
   const [projects, setProjects] = useState<TodoistProject[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [icons, setIcons] = useState<Record<string, string>>({});
+  const [iconPickerFor, setIconPickerFor] = useState<string | null>(null);
   const [config, setConfig] = useState<TodoistConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -836,6 +840,8 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
     setEnabled(c.enabled);
     setHasToken(c.hasToken);
     setSelectedIds(c.projects.map((p) => p.id));
+    setLabels(Object.fromEntries(c.projects.map((p) => [p.id, p.label ?? ''])));
+    setIcons(Object.fromEntries(c.projects.map((p) => [p.id, p.icon ?? ''])));
   }, []);
 
   useEffect(() => {
@@ -879,7 +885,14 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
     setSaved(false);
     setError(null);
     try {
-      const chosen = projects.filter((p) => selectedIds.includes(p.id));
+      const chosen = projects
+        .filter((p) => selectedIds.includes(p.id))
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          label: labels[p.id]?.trim() || null,
+          icon: icons[p.id]?.trim() || DEFAULT_PROJECT_ICON,
+        }));
       await api.updateTodoistConfig({
         token: token || undefined,
         projects: chosen,
@@ -959,21 +972,70 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
             No projects found.
           </div>
         ) : (
-          <div className="max-h-56 space-y-0.5 overflow-y-auto rounded-lg border border-slate-800 p-2">
-            {projects.map((p) => (
-              <label
-                key={p.id}
-                className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-slate-800/60"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedIds.includes(p.id)}
-                  onChange={() => toggleProject(p.id)}
-                  className="h-4 w-4 shrink-0 accent-sky-500"
-                />
-                <span className="truncate text-sm text-slate-200">{p.name}</span>
-              </label>
-            ))}
+          <div className="max-h-72 space-y-1.5 overflow-y-auto rounded-lg border border-slate-800 p-2">
+            {projects.map((p) => {
+              const checked = selectedIds.includes(p.id);
+              const icon = icons[p.id] || DEFAULT_PROJECT_ICON;
+              const open = iconPickerFor === p.id;
+              return (
+                <div
+                  key={p.id}
+                  className={`rounded-lg border p-2 ${
+                    checked ? 'border-slate-700 bg-slate-900/60' : 'border-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleProject(p.id)}
+                        className="h-4 w-4 shrink-0 accent-sky-500"
+                      />
+                      <span className="truncate text-sm text-slate-200">{p.name}</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIconPickerFor(open ? null : p.id)}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-base hover:border-sky-500"
+                      aria-label={`Choose icon for ${p.name}`}
+                      title="Choose icon"
+                    >
+                      {icon}
+                    </button>
+                  </div>
+                  {checked && (
+                    <input
+                      value={labels[p.id] ?? ''}
+                      onChange={(e) =>
+                        setLabels((prev) => ({ ...prev, [p.id]: e.target.value }))
+                      }
+                      placeholder={`Display name (default: ${p.name})`}
+                      className="mt-1.5 w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none focus:border-sky-500"
+                    />
+                  )}
+                  {open && (
+                    <div className="mt-1.5 grid grid-cols-8 gap-1">
+                      {PROJECT_ICONS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => {
+                            setIcons((prev) => ({ ...prev, [p.id]: emoji }));
+                            setIconPickerFor(null);
+                          }}
+                          className={`flex h-8 items-center justify-center rounded-lg text-base hover:bg-slate-700 ${
+                            icon === emoji ? 'bg-slate-700' : ''
+                          }`}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
         <p className="mt-1 text-[11px] text-slate-500">
@@ -1017,10 +1079,11 @@ function TodoistSettings({ onChanged }: { onChanged: () => Promise<void> }) {
       )}
 
       <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-        Tasks from the selected Todoist projects appear on the display with their
-        due date. Completing a task on the display also completes it in Todoist,
-        and vice-versa. Create a token at Todoist → Settings → Integrations → API
-        token. The token stays on the server.
+        Each task shows its project name on the display. Give a project a
+        friendly display name and an icon to change how it looks. Tasks from the
+        selected projects appear with their due date; completing one here also
+        completes it in Todoist, and vice-versa. Create a token at Todoist →
+        Settings → Integrations → API token. The token stays on the server.
       </p>
     </div>
   );

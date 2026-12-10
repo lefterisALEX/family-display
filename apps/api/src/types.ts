@@ -79,6 +79,9 @@ export interface Task {
   dueDate: string | null;
   remindAt: string | null;
   externalRef: string | null;
+  projectId: string | null;
+  projectLabel: string | null;
+  projectIcon: string | null;
   priority: number;
   completedAt: string | null;
   createdAt: string;
@@ -91,6 +94,7 @@ export interface TaskRow {
   due_date: string | null;
   remind_at: string | null;
   external_ref: string | null;
+  project_id: string | null;
   priority: number;
   completed_at: string | null;
   created_at: string;
