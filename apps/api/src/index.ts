@@ -111,6 +111,7 @@ function mapTask(row: TaskRow): Task {
     projectId: row.project_id,
     projectLabel: null,
     projectIcon: null,
+    projectColor: null,
     projectMode: null,
     priority: row.priority,
     completedAt: row.completed_at,
@@ -360,6 +361,7 @@ app.put('/api/todoist/config', async (req) => {
           name: z.string().max(200).optional(),
           label: z.string().max(200).nullable().optional(),
           icon: z.string().max(16).nullable().optional(),
+          color: z.string().max(16).nullable().optional(),
           mode: z.enum(['icon', 'text', 'both']).nullable().optional(),
         }),
       )
@@ -373,6 +375,7 @@ app.put('/api/todoist/config', async (req) => {
       name: p.name ?? p.id,
       label: p.label ?? null,
       icon: p.icon ?? null,
+      color: p.color ?? null,
       mode: p.mode ?? null,
     })),
   });
@@ -418,6 +421,7 @@ app.get('/api/tasks', async (req) => {
       ...task,
       projectLabel: project.label?.trim() || project.name,
       projectIcon: project.icon?.trim() || null,
+      projectColor: project.color ?? null,
       projectMode: project.mode ?? 'both',
     };
   });

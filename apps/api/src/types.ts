@@ -82,6 +82,7 @@ export interface Task {
   projectId: string | null;
   projectLabel: string | null;
   projectIcon: string | null;
+  projectColor: string | null;
   projectMode: 'icon' | 'text' | 'both' | null;
   priority: number;
   completedAt: string | null;

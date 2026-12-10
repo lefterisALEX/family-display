@@ -1,5 +1,6 @@
 import type { Task } from '../types';
 import { priorityStyle } from '../priority';
+import { hexWithAlpha } from '../projectColors';
 
 interface TaskItemProps {
   task: Task;
@@ -47,10 +48,20 @@ export function TaskItem({ task, onToggle, onEdit, compact }: TaskItemProps) {
       {task.projectLabel && (showIcon || showText) && (
         <span
           className={`flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] ${
-            task.completedAt
-              ? 'bg-slate-800/60 text-slate-500'
-              : 'bg-slate-700/60 text-slate-300'
-          }`}
+            task.projectColor
+              ? ''
+              : task.completedAt
+                ? 'bg-slate-800/60 text-slate-500'
+                : 'bg-slate-700/60 text-slate-300'
+          } ${task.completedAt ? 'opacity-60' : ''}`}
+          style={
+            task.projectColor
+              ? {
+                  color: task.projectColor,
+                  backgroundColor: hexWithAlpha(task.projectColor, 0.18),
+                }
+              : undefined
+          }
           title={task.projectLabel}
         >
           {showIcon && <span aria-hidden="true">{task.projectIcon}</span>}

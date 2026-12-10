@@ -20,11 +20,18 @@ export interface TodoistProject {
   name: string;
   label?: string | null;
   icon?: string | null;
+  color?: string | null;
   mode?: ProjectBadgeMode | null;
 }
 
 export function normalizeBadgeMode(value: unknown): ProjectBadgeMode | null {
   return value === 'icon' || value === 'text' || value === 'both' ? value : null;
+}
+
+export function normalizeColor(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null;
 }
 
 interface TodoistTask {
@@ -59,6 +66,7 @@ function readProjects(): TodoistProject[] {
             name: p.name || p.id,
             label: p.label ?? null,
             icon: p.icon ?? null,
+            color: normalizeColor(p.color),
             mode: normalizeBadgeMode(p.mode),
           }));
       }
@@ -103,6 +111,7 @@ export function saveTodoistConfig(input: {
         name: p.name || p.id,
         label: p.label?.trim() ? p.label.trim() : null,
         icon: p.icon?.trim() ? p.icon.trim() : null,
+        color: normalizeColor(p.color),
         mode: normalizeBadgeMode(p.mode),
       }));
     setSetting('todoist.projects', JSON.stringify(cleaned));
