@@ -47,7 +47,7 @@ export function TaskItem({ task, onToggle, onEdit, compact }: TaskItemProps) {
       </button>
       {task.projectLabel && (showIcon || showText) && (
         <span
-          className={`flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] ${
+          className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs ${
             task.projectColor
               ? ''
               : task.completedAt

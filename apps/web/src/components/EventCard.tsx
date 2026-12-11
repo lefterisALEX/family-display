@@ -31,7 +31,7 @@ export function EventCard({
       {event.location && (
         <div className="mt-0.5 truncate text-xs text-slate-500">{event.location}</div>
       )}
-      <div className="mt-1 flex items-center gap-1 text-[10px] text-slate-500">
+      <div className="mt-1 flex items-center gap-1 text-xs text-slate-500">
         <span
           className="inline-block h-2 w-2 rounded-full"
           style={{ backgroundColor: event.sourceColor }}
